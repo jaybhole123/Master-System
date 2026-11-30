@@ -79,38 +79,22 @@ class DispatchErrorBoundary extends React.Component {
 function DispatchPageContent() {
   const { canWrite } = usePagePermission("Coal System", "Dispatch");
   const [store, setStore] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        return {
-          dos: Array.isArray(parsed?.dos) ? parsed.dos : [],
-          trucks: Array.isArray(parsed?.trucks) ? parsed.trucks : [],
-          act: parsed?.act || 0,
-          nid: parsed?.nid || 10
-        };
+    // If Supabase is connected, start with empty state so database is strictly single source of truth
+    if (!supabase) {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          return {
+            dos: Array.isArray(parsed?.dos) ? parsed.dos : [],
+            trucks: Array.isArray(parsed?.trucks) ? parsed.trucks : [],
+            act: parsed?.act || 0,
+            nid: parsed?.nid || 10
+          };
+        }
+      } catch (e) {
+        console.error("Failed to load initial dispatch data:", e);
       }
-      const old = localStorage.getItem("coalDispatchV1");
-      if (old) {
-        const o = JSON.parse(old);
-        return {
-          dos: [{ id: 1, co: o.co, no: o.dono || "", tot: o.tot, parties: o.parties || [] }],
-          trucks: (o.trucks || []).map((t) => ({
-            id: t.id,
-            did: 1,
-            pid: t.pid,
-            no: t.no,
-            date: t.date,
-            qty: t.qty,
-            tp: t.tp || "",
-            done: !!t.done
-          })),
-          act: 1,
-          nid: (o.nid || 10) + 10
-        };
-      }
-    } catch (e) {
-      console.error("Failed to load initial dispatch data:", e);
     }
     return defaultState();
   });
@@ -178,12 +162,12 @@ function DispatchPageContent() {
         .order("created_at", { ascending: false });
 
       if (doError) {
-        console.warn("Could not fetch from dispatch_do_master table, falling back to local storage:", doError.message);
+        console.warn("Could not fetch from dispatch_do_master table:", doError.message);
         return;
-      } else if (doData && doData.length > 0) {
-        const fetchedMines = doData.map((d) => (d.mines || "").trim()).filter(Boolean);
-        setDbMinesList([...new Set(fetchedMines)]);
       }
+      
+      const fetchedMines = (doData || []).map((d) => (d.mines || "").trim()).filter(Boolean);
+      setDbMinesList([...new Set(fetchedMines)]);
 
       // Fetch DO Allotments
       const { data: allotData, error: allotError } = await supabase
@@ -193,10 +177,9 @@ function DispatchPageContent() {
 
       if (allotError) {
         console.warn("Could not fetch from dispatch_do_allotment table:", allotError.message);
-      } else if (allotData && allotData.length > 0) {
-        const allotParties = allotData.map((a) => (a.receiver_party_name || "").trim()).filter(Boolean);
-        setDbReceiverParties([...new Set(allotParties)]);
       }
+      const allotParties = (allotData || []).map((a) => (a.receiver_party_name || "").trim()).filter(Boolean);
+      setDbReceiverParties([...new Set(allotParties)]);
 
       // Fetch Truck Entries
       const { data: truckData, error: truckError } = await supabase
@@ -206,67 +189,65 @@ function DispatchPageContent() {
 
       if (truckError) {
         console.warn("Could not fetch from dispatch_truck_entries table:", truckError.message);
-      } else if (truckData && truckData.length > 0) {
-        setDbTruckEntries(truckData);
+      }
+      setDbTruckEntries(truckData || []);
+
+      // If DB queries succeeded, the database is the Single Source of Truth
+      // If DB has 0 DOs and 0 trucks, clear stale localStorage cache so UI shows empty state
+      if ((!doData || doData.length === 0) && (!truckData || truckData.length === 0)) {
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+          localStorage.removeItem("coalDispatchV1");
+        } catch (e) {}
       }
 
-      if ((doData && doData.length > 0) || (truckData && truckData.length > 0) || (allotData && allotData.length > 0)) {
-        setStore((prev) => {
-          const mergedDOs = (doData && doData.length > 0)
-            ? doData.map((d) => {
-                // Find DB allotments for this DO
-                const dbParties = (allotData || [])
-                  .filter((a) => String(a.do_id) === String(d.id))
-                  .map((a) => ({
-                    id: a.id,
-                    name: a.receiver_party_name || "",
-                    qty: parseFloat(a.order_qty) || 0
-                  }));
-
-                const existingLocalDO = (prev.dos || []).find(
-                  (ld) => ld.id === d.id || (ld.no && d.do_no && ld.no.trim() === d.do_no.trim())
-                );
-
-                return {
-                  id: d.id,
-                  co: d.do_party_name || "",
-                  no: d.do_no || "",
-                  mines: d.mines || "",
-                  grade: d.grade || "",
-                  tot: parseFloat(d.total_do_qty) || 0,
-                  vf: d.valid_from || "",
-                  vt: d.valid_to || "",
-                  parties: dbParties.length > 0 ? dbParties : (existingLocalDO?.parties || [])
-                };
-              })
-            : prev.dos;
-
-          // Map DB trucks
-          const mergedTrucks = (truckData && truckData.length > 0)
-            ? truckData.map((t) => ({
-                id: t.id,
-                did: t.do_id,
-                pid: t.party_id,
-                no: t.truck_no,
-                driver: t.transporter_name || "",
-                tp: t.tp_no || "",
-                fromLoc: t.route_from || "",
-                toLoc: t.route_to || "",
-                freight: t.freight_rate || 0,
-                date: t.dispatch_date,
-                qty: parseFloat(t.net_wt) || 0,
-                done: !!t.done
-              }))
-            : prev.trucks;
+      setStore((prev) => {
+        const mergedDOs = (doData || []).map((d) => {
+          // Find DB allotments for this DO
+          const dbParties = (allotData || [])
+            .filter((a) => String(a.do_id) === String(d.id))
+            .map((a) => ({
+              id: a.id,
+              name: a.receiver_party_name || "",
+              qty: parseFloat(a.order_qty) || 0
+            }));
 
           return {
-            ...prev,
-            dos: mergedDOs,
-            trucks: mergedTrucks,
-            act: prev.act && mergedDOs.some((d) => d.id === prev.act) ? prev.act : mergedDOs[0]?.id || 0
+            id: d.id,
+            co: d.do_party_name || "",
+            no: d.do_no || "",
+            mines: d.mines || "",
+            grade: d.grade || "",
+            tot: parseFloat(d.total_do_qty) || 0,
+            vf: d.valid_from || "",
+            vt: d.valid_to || "",
+            parties: dbParties
           };
         });
-      }
+
+        // Map DB trucks
+        const mergedTrucks = (truckData || []).map((t) => ({
+          id: t.id,
+          did: t.do_id,
+          pid: t.party_id,
+          no: t.truck_no,
+          driver: t.transporter_name || "",
+          tp: t.tp_no || "",
+          fromLoc: t.route_from || "",
+          toLoc: t.route_to || "",
+          freight: t.freight_rate || 0,
+          date: t.dispatch_date,
+          qty: parseFloat(t.net_wt) || 0,
+          done: !!t.done
+        }));
+
+        return {
+          ...prev,
+          dos: mergedDOs,
+          trucks: mergedTrucks,
+          act: mergedDOs.length > 0 ? (mergedDOs.some((d) => d.id === prev.act) ? prev.act : mergedDOs[0].id) : 0
+        };
+      });
     } catch (err) {
       console.error("Error fetching dispatch tables:", err);
     } finally {
