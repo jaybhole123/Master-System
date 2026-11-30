@@ -53,6 +53,10 @@ Test the guard (no database needed): `npm run test:chatbot` (91 checks: injectio
 
 Local: put them in `.env.local` (do not commit) and run `npm run dev`. Vercel: Project > Settings > Environment Variables, then redeploy.
 
+## Checking the setup
+`GET /api/chat` shows which environment variables exist (booleans only). `GET /api/chat?check=1` also tries the database login and the role and
+says in plain words what is wrong (missing variable, wrong password, admin role, unreachable). When a question fails with a setup message in the chat box, this is where to look first.
+
 ## Database setup (once, by the DB owner)
 ```sql
 create role chatbot_readonly login password '<letters-and-digits>';

@@ -82,8 +82,42 @@ function columnTotals(columns, rows, truncated) {
   return totals;
 }
 
+// Setup problems are safe to show (they say what is missing, never a secret) and save a round trip to the logs.
+// Anything else stays generic in the browser; the full error goes to the server log.
+const setupMessage = (e) => {
+  const m = String(e?.message || '');
+  if (/SUPABASE_DB_URL is not set/.test(m)) return 'Chatbot setup incomplete: SUPABASE_DB_URL is not set on the server.';
+  if (/OPENAI_API_KEY is not set/.test(m)) return 'Chatbot setup incomplete: OPENAI_API_KEY is not set on the server.';
+  if (/administrative role/.test(m)) return 'Chatbot setup: SUPABASE_DB_URL must use the chatbot_readonly role, not an admin role.';
+  if (e?.code === '28P01' || /password authentication failed/i.test(m)) return 'Chatbot setup: the database login in SUPABASE_DB_URL was rejected (wrong user or password).';
+  if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|connection timeout|Connection terminated/i.test(m)) return 'The database could not be reached. Please try again in a moment.';
+  if (/incorrect api key|invalid_api_key/i.test(m)) return 'Chatbot setup: the OpenAI key was rejected.';
+  if (/model .*(does not exist|not found)|do not have access to model/i.test(m)) return 'Chatbot setup: the configured OpenAI model is not available for this key.';
+  return null;
+};
+
+// GET /api/chat           -> which settings exist (booleans only)
+// GET /api/chat?check=1   -> also tries the database login and the role, and says what is wrong in plain words
+async function handleHealth(req, res, env) {
+  const out = { configured: { SUPABASE_DB_URL: !!env.SUPABASE_DB_URL, OPENAI_API_KEY: !!String(env.OPENAI_API_KEY || '').trim() } };
+  if (/(^|[?&])check=1/.test(req.url || '')) {
+    const ip = String(req.headers?.['x-real-ip'] || String(req.headers?.['x-forwarded-for'] || '').split(',').pop() || req.socket?.remoteAddress || '').trim();
+    if (rateLimited('health:' + (ip || 'unknown'), 6)) return sendJson(res, 429, { error: 'Too many checks. Please wait a minute.' });
+    try {
+      const schema = await loadSchema(env);
+      out.database = 'ok';
+      out.tables = schema.tables.size;
+    } catch (e) {
+      out.database = setupMessage(e) || 'error (see the server log)';
+      console.log(JSON.stringify({ chat: true, health: true, error: clip(e.message, 300) }));
+    }
+  }
+  return sendJson(res, 200, out);
+}
+
 export async function handleChat(req, res, env) {
-  if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' });
+  if (req.method === 'GET') return handleHealth(req, res, env);
+  if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST or GET only' });
 
   let payload;
   try {
@@ -215,7 +249,7 @@ export async function handleChat(req, res, env) {
   } catch (e) {
     audit.error = timedOut ? 'deadline' : clip(e.message, 300);
     if (timedOut) send({ type: 'error', text: 'Is sawal me bahut time lag raha hai. Kripya sawal chhota ya aasan karke poochhiye.' });
-    else if (!abort.signal.aborted) send({ type: 'error', text: 'Kuch gadbad ho gayi. Thodi der baad dobara koshish karein.' });
+    else if (!abort.signal.aborted) send({ type: 'error', text: setupMessage(e) || 'Kuch gadbad ho gayi. Thodi der baad dobara koshish karein.' });
   } finally {
     clearTimeout(deadline);
     audit.ms = Date.now() - started;
