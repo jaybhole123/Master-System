@@ -14,7 +14,6 @@ export const TYPES = {
 export const TT = {
   OUT: 'Sale',
   IN: 'Purchase',
-  JOB: 'Job Card',
   SR: 'Sales Return',
   REJ: 'Purchase Return',
   TRF: 'Transfer',
@@ -24,7 +23,6 @@ export const TT = {
 export const TS = {
   OUT: ['SALE', 'rd'],
   IN: ['PURCHASE', 'g'],
-  JOB: ['JOB CARD', 'bl'],
   SR: ['SALES RET.', 'pu'],
   REJ: ['PUR. RET.', 'am'],
   TRF: ['TRANSFER', 'gy'],

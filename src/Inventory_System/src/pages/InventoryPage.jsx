@@ -8,6 +8,7 @@ import MaterialModal from '../components/MaterialModal';
 import CountModal from '../components/CountModal';
 import TransactionModal from '../components/TransactionModal';
 import { usePagePermission } from '../../../hooks/usePagePermission';
+import supabase from '../../../SupabaseClient';
 
 export default function InventoryPage() {
   const navigate = useNavigate();
@@ -24,7 +25,8 @@ export default function InventoryPage() {
     filters,
     setFilters,
     showToast,
-    showError
+    showError,
+    fetchMaterialsFromDB
   } = useApp();
 
   const handleNavigateReport = (tabName = 'summary') => {
@@ -42,22 +44,52 @@ export default function InventoryPage() {
 
   const selectedBand = filters.band || '';
 
-  const handleDeleteMaterial = (id) => {
+  const handleDeleteMaterial = async (id) => {
     const itemObj = data.items.find(i => i.id === id);
     if (!itemObj) return;
 
-    if (data.txns.some(t => JSON.stringify(t).includes(`"${id}"`))) {
-      showError(`${itemObj.sku} has transactions - set it Inactive instead`);
-      return;
+    if (!window.confirm(`Delete ${itemObj.sku}? All related transaction lines will also be cleaned up.`)) return;
+
+    if (supabase) {
+      try {
+        // Clean up any transaction line referencing this material first
+        await supabase.from('ims_sale_lines').delete().eq('material_id', id);
+        await supabase.from('ims_purchase_lines').delete().eq('material_id', id);
+        await supabase.from('ims_sales_return_lines').delete().eq('material_id', id);
+        await supabase.from('ims_purchase_return_lines').delete().eq('material_id', id);
+        await supabase.from('ims_transfer_lines').delete().eq('material_id', id);
+
+        const { error: delErr } = await supabase
+          .from('ims_materials')
+          .delete()
+          .eq('id', id);
+
+        if (delErr) {
+          console.error('Delete from Supabase failed:', delErr);
+          showError('Delete failed: ' + delErr.message);
+          return;
+        }
+      } catch (ex) {
+        console.error('Exception during material deletion:', ex);
+      }
     }
 
-    if (!window.confirm(`Delete ${itemObj.sku}?`)) return;
+    // Clean up local state
+    const cleanTxns = (data.txns || []).map(t => {
+      if (!t.lines) return t;
+      return {
+        ...t,
+        lines: t.lines.filter(l => l.it !== id)
+      };
+    }).filter(t => !t.lines || t.lines.length > 0);
 
     setData({
       ...data,
       items: data.items.filter(x => x.id !== id),
-      counts: data.counts.filter(c => c.it !== id)
+      counts: data.counts.filter(c => c.it !== id),
+      txns: cleanTxns
     });
+    if (fetchMaterialsFromDB) fetchMaterialsFromDB();
     showToast(`Deleted ${itemObj.sku}`);
   };
 
@@ -133,18 +165,6 @@ export default function InventoryPage() {
       k: 'sr',
       n: 1,
       f: x => (x.sr ? <span className="pill psr">{fmt(x.sr)}</span> : <span className="av2">0</span>)
-    },
-    {
-      h: 'Job Used',
-      k: 'jc',
-      n: 1,
-      f: x => (x.jc ? fmt(x.jc) : <span className="av2">0</span>)
-    },
-    {
-      h: 'Job Made',
-      k: 'jp',
-      n: 1,
-      f: x => (x.jp ? fmt(x.jp) : <span className="av2">0</span>)
     },
     {
       h: 'Transfer',

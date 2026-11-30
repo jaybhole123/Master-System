@@ -4,6 +4,7 @@ import Modal from './Modal';
 import { TYPES, BCL, BN } from '../utils/constants';
 import { fmt, inr, SvgIcon, IC } from '../utils/helpers';
 import { exportData, importFile } from '../utils/excel';
+import supabase from '../../../SupabaseClient';
 
 const MLAB = {
   RM: ['Category', 'e.g. Raw Coal, ROM Coal', 'Material name *', 'Select or type raw material name...', 'e.g. RC-G11'],
@@ -20,7 +21,8 @@ const MDESC = {
 };
 
 export default function MaterialModal({ itemId, keepState, onClose, onSaved }) {
-  const { data, setData, visibleFirms, visibleLocs, cx, pc, nextId, chkNeg, showToast, showError } = useApp();
+  const { data, setData, visibleFirms, visibleLocs, cx, pc, nextId, chkNeg, showToast, showError, fetchMaterialsFromDB } = useApp();
+  const [isSaving, setIsSaving] = useState(false);
 
   const isEdit = !!itemId;
   const existingItem = isEdit ? data.items.find(i => i.id === itemId) : null;
@@ -128,7 +130,7 @@ export default function MaterialModal({ itemId, keepState, onClose, onSaved }) {
   };
 
   // Validation & Save
-  const handleSave = (again = false) => {
+  const handleSave = async (again = false) => {
     const errMap = {};
     if (!form.firm) errMap.firm = 'Select a firm';
     if (!form.cat) errMap.cat = 'Enter a category';
@@ -170,42 +172,122 @@ export default function MaterialModal({ itemId, keepState, onClose, onSaved }) {
       mmax: +form.mmax || 0
     };
 
-    if (isEdit) {
-      const it = existingItem;
-      const backup = { ...it };
-      if (it.firm !== payload.firm && data.txns.some(t => t.firm === backup.firm && JSON.stringify(t).includes(`"${itemId}"`))) {
-        setErrors(prev => ({ ...prev, firm: 'Firm cannot change - this SKU has transactions' }));
-        return;
-      }
+    const dbPayload = {
+      firm: payload.firm || '',
+      type: payload.type || 'RM',
+      cat: payload.cat || '',
+      sub: payload.sub || '',
+      sku: payload.sku || '',
+      hsn: payload.hsn || '',
+      unit: payload.unit || 'MT',
+      loc: payload.loc || '',
+      open_stock: payload.open,
+      rate: payload.rate,
+      adc: payload.adc,
+      lt: payload.lt,
+      sf: payload.sf,
+      moq: payload.moq,
+      mx: payload.mx ? parseFloat(payload.mx) : 0,
+      gmin: payload.gmin || null,
+      amax: payload.amax || null,
+      mmax: payload.mmax || null,
+      size: payload.size || '',
+      sup: payload.sup || '',
+      supc: payload.supc || '',
+      status: payload.status || 'Active',
+      updated_at: new Date().toISOString()
+    };
 
-      const updatedItems = data.items.map(i => (i.id === itemId ? { ...i, ...payload } : i));
-      const negCheck = chkNeg(data.txns);
-      if (negCheck) {
-        showError(negCheck);
-        return;
-      }
-      setData({ ...data, items: updatedItems });
-      showToast('Updated ' + payload.sku);
-      if (onSaved) onSaved(payload);
-      onClose();
-    } else {
-      const newSkuItem = { id: nextId(), ...payload };
-      const updatedItems = [...data.items, newSkuItem];
-      setData({ ...data, items: updatedItems });
-      showToast('Added ' + payload.sku);
+    // Helper to insert/update with fallback if schema cache is missing optional columns
+    const executeSupabaseSave = async (payloadData, isUpdate, targetId) => {
+      let currentPayload = { ...payloadData };
+      let res = isUpdate
+        ? await supabase.from('ims_materials').update(currentPayload).eq('id', targetId)
+        : await supabase.from('ims_materials').insert([currentPayload]).select();
 
-      if (again) {
-        setForm(prev => ({
-          ...prev,
-          sub: '',
-          sku: '',
-          open: '',
-          rate: ''
-        }));
-      } else {
-        if (onSaved) onSaved(newSkuItem);
+      // If an optional column like hsn/mx/etc is missing in table, remove it and retry
+      if (res.error && res.error.message && res.error.message.includes('column of \'ims_materials\'')) {
+        const match = res.error.message.match(/Could not find the '([^']+)' column/);
+        if (match && match[1]) {
+          const missingCol = match[1];
+          console.warn(`Column '${missingCol}' not found in ims_materials, retrying without it...`);
+          delete currentPayload[missingCol];
+          res = isUpdate
+            ? await supabase.from('ims_materials').update(currentPayload).eq('id', targetId)
+            : await supabase.from('ims_materials').insert([currentPayload]).select();
+        }
+      }
+      return res;
+    };
+
+    try {
+      setIsSaving(true);
+      if (isEdit) {
+        const it = existingItem;
+        const backup = { ...it };
+        if (it.firm !== payload.firm && data.txns.some(t => t.firm === backup.firm && JSON.stringify(t).includes(`"${itemId}"`))) {
+          setErrors(prev => ({ ...prev, firm: 'Firm cannot change - this SKU has transactions' }));
+          setIsSaving(false);
+          return;
+        }
+
+        if (supabase) {
+          const { error: dbErr } = await executeSupabaseSave(dbPayload, true, itemId);
+
+          if (dbErr) {
+            console.error('Failed to update in Supabase:', dbErr);
+            showError('Database update failed: ' + dbErr.message);
+            setIsSaving(false);
+            return;
+          }
+        }
+
+        const updatedItems = data.items.map(i => (i.id === itemId ? { ...i, ...payload } : i));
+        setData({ ...data, items: updatedItems });
+        showToast('Updated ' + payload.sku);
+        if (fetchMaterialsFromDB) fetchMaterialsFromDB();
+        if (onSaved) onSaved(payload);
         onClose();
+      } else {
+        let insertedId = nextId();
+        if (supabase) {
+          const { data: insData, error: dbErr } = await executeSupabaseSave(dbPayload, false);
+
+          if (dbErr) {
+            console.error('Failed to insert into Supabase:', dbErr);
+            showError('Database insert failed: ' + dbErr.message);
+            setIsSaving(false);
+            return;
+          }
+          if (insData && insData[0]?.id) {
+            insertedId = insData[0].id;
+          }
+        }
+
+        const newSkuItem = { id: insertedId, ...payload };
+        const updatedItems = [...data.items, newSkuItem];
+        setData({ ...data, items: updatedItems });
+        showToast('Added ' + payload.sku);
+        if (fetchMaterialsFromDB) fetchMaterialsFromDB();
+
+        if (again) {
+          setForm(prev => ({
+            ...prev,
+            sub: '',
+            sku: '',
+            open: '',
+            rate: ''
+          }));
+        } else {
+          if (onSaved) onSaved(newSkuItem);
+          onClose();
+        }
       }
+    } catch (e) {
+      console.error('Save material error:', e);
+      showError('Error saving material');
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -709,7 +791,7 @@ export default function MaterialModal({ itemId, keepState, onClose, onSaved }) {
                 <span>kcal</span>
               </div>
             </div>
-            <div className="fg">
+            <div className={`fg ${errors.amax ? 'bad' : ''}`}>
               <label>Max ash</label>
               <div className="ifx">
                 <input
@@ -722,8 +804,9 @@ export default function MaterialModal({ itemId, keepState, onClose, onSaved }) {
                 />
                 <span>%</span>
               </div>
+              {errors.amax && <div className="ferr">{errors.amax}</div>}
             </div>
-            <div className="fg">
+            <div className={`fg ${errors.mmax ? 'bad' : ''}`}>
               <label>Max moisture</label>
               <div className="ifx">
                 <input
@@ -736,6 +819,7 @@ export default function MaterialModal({ itemId, keepState, onClose, onSaved }) {
                 />
                 <span>%</span>
               </div>
+              {errors.mmax && <div className="ferr">{errors.mmax}</div>}
             </div>
             <div className="fg">
               <label>Size</label>

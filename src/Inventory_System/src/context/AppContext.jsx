@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { STORAGE_KEY, SESSION_USER_KEY, DEFCFG, getSeedData } from '../utils/constants';
 import { today, dAgo, days } from '../utils/helpers';
+import supabase from '../../../SupabaseClient';
 
 const AppContext = createContext(null);
 
@@ -79,6 +80,474 @@ export function AppProvider({ children }) {
   const [filters, setFilters] = useState({});
   const [selectedItemId, setSelectedItemId] = useState(null);
   const [filterStack, setFilterStack] = useState(null);
+
+  const [isLoadingMaterials, setIsLoadingMaterials] = useState(false);
+
+  // Fetch materials directly from Supabase ims_materials table
+  const fetchMaterialsFromDB = useCallback(async () => {
+    if (!supabase) return;
+    try {
+      setIsLoadingMaterials(true);
+      const { data: dbMaterials, error } = await supabase
+        .from('ims_materials')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        console.warn('Could not fetch ims_materials from Supabase (table might not exist yet):', error.message);
+        return;
+      }
+
+      if (Array.isArray(dbMaterials)) {
+        const mappedItems = dbMaterials.map(m => ({
+          id: m.id,
+          sku: m.sku || '',
+          sub: m.sub || '',
+          name: m.sub || m.sku || '',
+          firm: m.firm || '',
+          type: m.type || 'RM',
+          cat: m.cat || '',
+          unit: m.unit || 'MT',
+          loc: m.loc || '',
+          open: parseFloat(m.open_stock) || 0,
+          rate: parseFloat(m.rate) || 0,
+          adc: parseFloat(m.adc) || 0,
+          lt: parseInt(m.lt, 10) || 0,
+          sf: parseFloat(m.sf) || 0.5,
+          moq: parseFloat(m.moq) || 0,
+          mx: parseFloat(m.mx) || 0,
+          gmin: m.gmin ? parseFloat(m.gmin) : '',
+          amax: m.amax ? parseFloat(m.amax) : '',
+          mmax: m.mmax ? parseFloat(m.mmax) : '',
+          size: m.size || '',
+          sup: m.sup || '',
+          supc: m.supc || '',
+          status: m.status || 'Active'
+        }));
+
+        setData(prev => {
+          // If firms/locs/units need to include values from materials
+          const existingFirms = prev.firms || [];
+          const existingLocs = prev.locs || [];
+          const existingUnits = prev.units || [];
+
+          const materialFirms = [...new Set(mappedItems.map(i => i.firm).filter(Boolean))];
+          const materialLocs = [...new Set(mappedItems.map(i => i.loc).filter(Boolean))];
+          const materialUnits = [...new Set(mappedItems.map(i => i.unit).filter(Boolean))];
+
+          const mergedFirms = [...existingFirms];
+          materialFirms.forEach(fName => {
+            if (!mergedFirms.some(f => f.id === fName || f.name === fName)) {
+              mergedFirms.push({ id: fName, name: fName });
+            }
+          });
+
+          const mergedLocs = [...existingLocs];
+          materialLocs.forEach(lName => {
+            if (!mergedLocs.some(l => l.id === lName || l.name === lName)) {
+              mergedLocs.push({ id: lName, name: lName });
+            }
+          });
+
+          const mergedUnits = [...existingUnits];
+          materialUnits.forEach(uName => {
+            if (!mergedUnits.some(u => u.name === uName)) {
+              mergedUnits.push({ id: uName, name: uName });
+            }
+          });
+
+          return {
+            ...prev,
+            items: mappedItems,
+            firms: mergedFirms,
+            locs: mergedLocs,
+            units: mergedUnits
+          };
+        });
+      }
+    } catch (err) {
+      console.error('Error fetching ims_materials:', err);
+    } finally {
+      setIsLoadingMaterials(false);
+    }
+  }, []);
+
+  // Fetch sales transactions directly from Supabase ims_sales and ims_sale_lines
+  const fetchSalesFromDB = useCallback(async () => {
+    if (!supabase) return;
+    try {
+      const { data: dbSales, error: sErr } = await supabase
+        .from('ims_sales')
+        .select('*, ims_sale_lines(*)');
+
+      if (sErr) {
+        // Table might not exist yet if query hasn't been run
+        return;
+      }
+
+      if (Array.isArray(dbSales)) {
+        const mappedSales = dbSales.map(s => ({
+          id: s.id,
+          no: s.no,
+          type: 'OUT',
+          date: s.date,
+          firm: s.firm,
+          loc: s.loc,
+          party: s.party,
+          dest: s.dest,
+          challan: s.challan,
+          inv: s.inv,
+          veh: s.veh,
+          trn: s.trn,
+          ref: s.ref,
+          bdt: s.bdt,
+          rem: s.rem,
+          op: s.op,
+          q: { gcv: s.q_gcv, tm: s.q_tm, ash: s.q_ash },
+          lines: (s.ims_sale_lines || []).map(l => ({
+            id: l.id,
+            it: l.material_id,
+            qty: parseFloat(l.qty) || 0,
+            rate: parseFloat(l.rate) || 0
+          }))
+        }));
+
+        setData(prev => {
+          const nonSaleTxns = (prev.txns || []).filter(t => t.type !== 'OUT');
+          return {
+            ...prev,
+            txns: [...nonSaleTxns, ...mappedSales]
+          };
+        });
+      }
+    } catch (err) {
+      console.error('Error fetching ims_sales:', err);
+    }
+  }, []);
+
+  // Fetch purchases directly from Supabase ims_purchases and ims_purchase_lines
+  const fetchPurchasesFromDB = useCallback(async () => {
+    if (!supabase) return;
+    try {
+      const { data: dbPurchases, error: pErr } = await supabase
+        .from('ims_purchases')
+        .select('*, ims_purchase_lines(*)');
+
+      if (pErr) return;
+
+      if (Array.isArray(dbPurchases)) {
+        const mappedPurchases = dbPurchases.map(p => ({
+          id: p.id,
+          no: p.no,
+          type: 'IN',
+          date: p.date,
+          firm: p.firm,
+          loc: p.loc,
+          party: p.party,
+          inv: p.inv,
+          veh: p.veh,
+          trn: p.trn,
+          ref: p.ref,
+          bdt: p.bdt,
+          rem: p.rem,
+          op: p.op,
+          q: { gcv: p.q_gcv, tm: p.q_tm, ash: p.q_ash },
+          lines: (p.ims_purchase_lines || []).map(l => ({
+            id: l.id,
+            it: l.material_id,
+            billed: parseFloat(l.billed_qty) || 0,
+            qty: parseFloat(l.qty) || 0,
+            rate: parseFloat(l.rate) || 0
+          }))
+        }));
+
+        setData(prev => {
+          const nonPurchaseTxns = (prev.txns || []).filter(t => t.type !== 'IN');
+          return {
+            ...prev,
+            txns: [...nonPurchaseTxns, ...mappedPurchases]
+          };
+        });
+      }
+    } catch (err) {
+      console.error('Error fetching ims_purchases:', err);
+    }
+  }, []);
+
+  // Fetch sales returns directly from Supabase ims_sales_returns and ims_sales_return_lines
+  const fetchSalesReturnsFromDB = useCallback(async () => {
+    if (!supabase) return;
+    try {
+      const { data: dbReturns, error: srErr } = await supabase
+        .from('ims_sales_returns')
+        .select('*, ims_sales_return_lines(*)');
+
+      if (srErr) return;
+
+      if (Array.isArray(dbReturns)) {
+        const mappedReturns = dbReturns.map(r => ({
+          id: r.id,
+          no: r.no,
+          type: 'SR',
+          date: r.date,
+          firm: r.firm,
+          party: r.party,
+          against: r.against,
+          reason: r.reason,
+          loc: r.loc,
+          veh: r.veh,
+          ref: r.ref,
+          rem: r.rem,
+          op: r.op,
+          lines: (r.ims_sales_return_lines || []).map(l => ({
+            id: l.id,
+            it: l.material_id,
+            qty: parseFloat(l.qty) || 0,
+            rate: parseFloat(l.rate) || 0
+          }))
+        }));
+
+        setData(prev => {
+          const nonSRTxns = (prev.txns || []).filter(t => t.type !== 'SR');
+          return {
+            ...prev,
+            txns: [...nonSRTxns, ...mappedReturns]
+          };
+        });
+      }
+    } catch (err) {
+      console.error('Error fetching ims_sales_returns:', err);
+    }
+  }, []);
+
+  // Fetch purchase returns directly from Supabase ims_purchase_returns and ims_purchase_return_lines
+  const fetchPurchaseReturnsFromDB = useCallback(async () => {
+    if (!supabase) return;
+    try {
+      const { data: dbRejections, error: prErr } = await supabase
+        .from('ims_purchase_returns')
+        .select('*, ims_purchase_return_lines(*)');
+
+      if (prErr) return;
+
+      if (Array.isArray(dbRejections)) {
+        const mappedRejections = dbRejections.map(r => ({
+          id: r.id,
+          no: r.no,
+          type: 'REJ',
+          date: r.date,
+          firm: r.firm,
+          party: r.party,
+          against: r.against,
+          reason: r.reason,
+          loc: r.loc,
+          veh: r.veh,
+          ref: r.ref,
+          rem: r.rem,
+          op: r.op,
+          lines: (r.ims_purchase_return_lines || []).map(l => ({
+            id: l.id,
+            it: l.material_id,
+            qty: parseFloat(l.qty) || 0,
+            rate: parseFloat(l.rate) || 0
+          }))
+        }));
+
+        setData(prev => {
+          const nonRejTxns = (prev.txns || []).filter(t => t.type !== 'REJ');
+          return {
+            ...prev,
+            txns: [...nonRejTxns, ...mappedRejections]
+          };
+        });
+      }
+    } catch (err) {
+      console.error('Error fetching ims_purchase_returns:', err);
+    }
+  }, []);
+
+  // Fetch transfers directly from Supabase ims_transfers and ims_transfer_lines
+  const fetchTransfersFromDB = useCallback(async () => {
+    if (!supabase) return;
+    try {
+      const { data: dbTransfers, error: trfErr } = await supabase
+        .from('ims_transfers')
+        .select('*, ims_transfer_lines(*)');
+
+      if (trfErr) return;
+
+      if (Array.isArray(dbTransfers)) {
+        const mappedTransfers = dbTransfers.map(t => ({
+          id: t.id,
+          no: t.no,
+          type: 'TRF',
+          date: t.date,
+          firm: t.firm,
+          loc: t.from_loc,
+          toLoc: t.to_loc,
+          veh: t.veh,
+          ref: t.ref,
+          rem: t.rem,
+          op: t.op,
+          lines: (t.ims_transfer_lines || []).map(l => ({
+            id: l.id,
+            it: l.material_id,
+            qty: parseFloat(l.qty) || 0
+          }))
+        }));
+
+        setData(prev => {
+          const nonTrfTxns = (prev.txns || []).filter(tx => tx.type !== 'TRF');
+          return {
+            ...prev,
+            txns: [...nonTrfTxns, ...mappedTransfers]
+          };
+        });
+      }
+    } catch (err) {
+      console.error('Error fetching ims_transfers:', err);
+    }
+  }, []);
+
+  // Fetch firms directly from Supabase ims_firms
+  const fetchFirmsFromDB = useCallback(async () => {
+    if (!supabase) return;
+    try {
+      const { data: dbFirms, error } = await supabase
+        .from('ims_firms')
+        .select('*')
+        .order('created_at', { ascending: true });
+
+      if (error) {
+        console.error('Error fetching ims_firms:', error);
+        return;
+      }
+
+      if (Array.isArray(dbFirms)) {
+        const mapped = dbFirms.map(f => ({
+          id: f.id,
+          name: f.name,
+          gst: f.gst || '',
+          addr: f.addr || '',
+          phone: f.phone || ''
+        }));
+        setData(prev => ({
+          ...prev,
+          firms: mapped
+        }));
+      }
+    } catch (err) {
+      console.error('Error fetching ims_firms exception:', err);
+    }
+  }, []);
+
+  // Fetch locations directly from Supabase ims_locations
+  const fetchLocationsFromDB = useCallback(async () => {
+    if (!supabase) return;
+    try {
+      const { data: dbLocs, error } = await supabase
+        .from('ims_locations')
+        .select('*')
+        .order('created_at', { ascending: true });
+
+      if (error) {
+        console.error('Error fetching ims_locations:', error);
+        return;
+      }
+
+      if (Array.isArray(dbLocs)) {
+        const mapped = dbLocs.map(l => ({
+          id: l.id,
+          name: l.name,
+          kind: l.kind || '',
+          addr: l.addr || '',
+          cap: parseFloat(l.cap) || 0
+        }));
+        setData(prev => ({
+          ...prev,
+          locs: mapped
+        }));
+      }
+    } catch (err) {
+      console.error('Error fetching ims_locations exception:', err);
+    }
+  }, []);
+
+  // Fetch units directly from Supabase ims_units
+  const fetchUnitsFromDB = useCallback(async () => {
+    if (!supabase) return;
+    try {
+      const { data: dbUnits, error } = await supabase
+        .from('ims_units')
+        .select('*')
+        .order('created_at', { ascending: true });
+
+      if (error) {
+        console.error('Error fetching ims_units:', error);
+        return;
+      }
+
+      if (Array.isArray(dbUnits)) {
+        const mapped = dbUnits.map(u => ({
+          id: u.id,
+          name: u.name
+        }));
+        setData(prev => ({
+          ...prev,
+          units: mapped
+        }));
+      }
+    } catch (err) {
+      console.error('Error fetching ims_units exception:', err);
+    }
+  }, []);
+
+  // Fetch parties directly from Supabase ims_parties
+  const fetchPartiesFromDB = useCallback(async () => {
+    if (!supabase) return;
+    try {
+      const { data: dbParties, error } = await supabase
+        .from('ims_parties')
+        .select('*')
+        .order('created_at', { ascending: true });
+
+      if (error) {
+        console.error('Error fetching ims_parties:', error);
+        return;
+      }
+
+      if (Array.isArray(dbParties)) {
+        const mapped = dbParties.map(p => ({
+          id: p.id,
+          name: p.name,
+          code: p.code || '',
+          role: p.role || 'Both',
+          gst: p.gst || '',
+          phone: p.phone || '',
+          city: p.city || ''
+        }));
+        setData(prev => ({
+          ...prev,
+          parties: mapped
+        }));
+      }
+    } catch (err) {
+      console.error('Error fetching ims_parties exception:', err);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchMaterialsFromDB();
+    fetchSalesFromDB();
+    fetchPurchasesFromDB();
+    fetchSalesReturnsFromDB();
+    fetchPurchaseReturnsFromDB();
+    fetchTransfersFromDB();
+    fetchFirmsFromDB();
+    fetchLocationsFromDB();
+    fetchUnitsFromDB();
+    fetchPartiesFromDB();
+  }, [fetchMaterialsFromDB, fetchSalesFromDB, fetchPurchasesFromDB, fetchSalesReturnsFromDB, fetchPurchaseReturnsFromDB, fetchTransfersFromDB, fetchFirmsFromDB, fetchLocationsFromDB, fetchUnitsFromDB, fetchPartiesFromDB]);
 
   // Toast notification state
   const [toastInfo, setToastInfo] = useState({ message: '', isError: false, visible: false });
@@ -506,7 +975,18 @@ export function AppProvider({ children }) {
     pc,
     cx,
     chkNeg,
-    resetDemo
+    resetDemo,
+    isLoadingMaterials,
+    fetchMaterialsFromDB,
+    fetchSalesFromDB,
+    fetchPurchasesFromDB,
+    fetchSalesReturnsFromDB,
+    fetchPurchaseReturnsFromDB,
+    fetchTransfersFromDB,
+    fetchFirmsFromDB,
+    fetchLocationsFromDB,
+    fetchUnitsFromDB,
+    fetchPartiesFromDB
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

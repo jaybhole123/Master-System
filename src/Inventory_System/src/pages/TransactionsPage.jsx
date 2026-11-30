@@ -10,7 +10,6 @@ import { usePagePermission } from '../../../hooks/usePagePermission';
 const TTAB = [
   ['OUT', '↑', 'Sale', ''],
   ['IN', '↓', 'Purchase', 'gr'],
-  ['JOB', '⚙', 'Job Card', ''],
   ['SR', '↩', 'Sales Return', 'nv'],
   ['REJ', '↪', 'Purchase Return', 'or'],
   ['TRF', '⇄', 'Transfer', 'nv']
@@ -145,12 +144,11 @@ export default function TransactionsPage() {
   ];
 
   const cardsData = (rList) =>
-    ['OUT', 'IN', 'JOB', 'SR', 'REJ', 'TRF'].map(k => {
+    ['OUT', 'IN', 'SR', 'REJ', 'TRF'].map(k => {
       const filtered = rList.filter(y => y.type === k);
       const accent = {
         OUT: '#e5334b',
         IN: '#1f9d6b',
-        JOB: '#2f6fed',
         SR: '#6d3fd1',
         REJ: '#ee7d14',
         TRF: '#5b6678'
@@ -166,7 +164,7 @@ export default function TransactionsPage() {
     <>
       <GenericPageLayout
         title="Transactions"
-        sub="Sale, purchase, job card, sales return, purchase return and transfer entries."
+        sub="Sale, purchase, sales return, purchase return and transfer entries."
         buttons={canWrite ? topButtons : null}
         filterDefs={filterDefinitions}
         showDateRange={true}

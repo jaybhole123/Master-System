@@ -3,11 +3,11 @@ import { useApp } from '../context/AppContext';
 import Modal from './Modal';
 import { SvgIcon, IC, fmt, inr, today } from '../utils/helpers';
 import { PFX, TT, REASONS, SRR } from '../utils/constants';
+import supabase from '../../../SupabaseClient';
 
 const TTAB = [
   ['OUT', '↑', 'Sale', 'Dispatch to customer'],
   ['IN', '↓', 'Purchase', 'Receipt from supplier'],
-  ['JOB', '⚙', 'Job Card', 'Production'],
   ['SR', '↩', 'Sales Return', 'Back from customer'],
   ['REJ', '↪', 'Purchase Return', 'Back to supplier'],
   ['TRF', '⇄', 'Transfer', 'Between locations']
@@ -25,8 +25,14 @@ export default function TransactionModal({ defaultType = 'OUT', txnId, preData, 
     nextId,
     chkNeg,
     showToast,
-    showError
+    showError,
+    fetchSalesFromDB,
+    fetchPurchasesFromDB,
+    fetchSalesReturnsFromDB,
+    fetchPurchaseReturnsFromDB,
+    fetchTransfersFromDB
   } = useApp();
+  const [isSaving, setIsSaving] = useState(false);
 
   const isEdit = !!txnId;
   const existingTxn = isEdit ? data.txns.find(x => x.id === txnId) : null;
@@ -181,7 +187,7 @@ export default function TransactionModal({ defaultType = 'OUT', txnId, preData, 
   const jobLoss = jobInput - jobOutput - jobScrap;
 
   // Validation & Save
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!firm) return showError('Select a firm you have access to');
     if (!date) return showError('Enter the date');
     if (date > today()) return showError('Date cannot be in the future');
@@ -352,6 +358,347 @@ export default function TransactionModal({ defaultType = 'OUT', txnId, preData, 
     const negError = chkNeg(allTxns);
     if (negError) {
       return showError(negError);
+    }
+
+    // If this is a Sale transaction (type === 'OUT'), sync directly with Supabase ims_sales & ims_sale_lines
+    if (type === 'OUT' && supabase) {
+      try {
+        setIsSaving(true);
+        const saleDbPayload = {
+          no: finalTxn.no,
+          date: finalTxn.date,
+          firm: finalTxn.firm || '',
+          loc: finalTxn.loc || '',
+          party: finalTxn.party || '',
+          dest: finalTxn.dest || '',
+          challan: finalTxn.challan || '',
+          inv: finalTxn.inv || '',
+          veh: finalTxn.veh || '',
+          trn: finalTxn.trn || '',
+          ref: finalTxn.ref || '',
+          bdt: finalTxn.bdt || null,
+          rem: finalTxn.rem || '',
+          op: finalTxn.op || operatorName,
+          q_gcv: finalTxn.q?.gcv || null,
+          q_tm: finalTxn.q?.tm || null,
+          q_ash: finalTxn.q?.ash || null,
+          updated_at: new Date().toISOString()
+        };
+
+        if (isEdit) {
+          const { error: updErr } = await supabase
+            .from('ims_sales')
+            .update(saleDbPayload)
+            .eq('id', finalTxn.id);
+
+          if (!updErr) {
+            // Delete old lines and re-insert
+            await supabase.from('ims_sale_lines').delete().eq('sale_id', finalTxn.id);
+            const lineRows = (finalTxn.lines || []).map(l => ({
+              sale_id: finalTxn.id,
+              material_id: l.it,
+              qty: l.qty,
+              rate: l.rate || 0
+            }));
+            if (lineRows.length) {
+              await supabase.from('ims_sale_lines').insert(lineRows);
+            }
+          }
+        } else {
+          const { data: insSale, error: insErr } = await supabase
+            .from('ims_sales')
+            .insert([saleDbPayload])
+            .select();
+
+          if (insErr) {
+            console.error('Supabase sale insert failed:', insErr);
+          } else if (insSale && insSale[0]?.id) {
+            finalTxn.id = insSale[0].id;
+            const lineRows = (finalTxn.lines || []).map(l => ({
+              sale_id: insSale[0].id,
+              material_id: l.it,
+              qty: l.qty,
+              rate: l.rate || 0
+            }));
+            if (lineRows.length) {
+              await supabase.from('ims_sale_lines').insert(lineRows);
+            }
+          }
+        }
+        if (fetchSalesFromDB) fetchSalesFromDB();
+      } catch (dbEx) {
+        console.error('Sale database sync error:', dbEx);
+      } finally {
+        setIsSaving(false);
+      }
+    }
+
+    // If this is a Purchase transaction (type === 'IN'), sync directly with Supabase ims_purchases & ims_purchase_lines
+    if (type === 'IN' && supabase) {
+      try {
+        setIsSaving(true);
+        const purchaseDbPayload = {
+          no: finalTxn.no,
+          date: finalTxn.date,
+          firm: finalTxn.firm || '',
+          loc: finalTxn.loc || '',
+          party: finalTxn.party || '',
+          inv: finalTxn.inv || '',
+          veh: finalTxn.veh || '',
+          trn: finalTxn.trn || '',
+          bdt: finalTxn.bdt || null,
+          ref: finalTxn.ref || '',
+          rem: finalTxn.rem || '',
+          op: finalTxn.op || operatorName,
+          q_gcv: finalTxn.q?.gcv || null,
+          q_tm: finalTxn.q?.tm || null,
+          q_ash: finalTxn.q?.ash || null,
+          updated_at: new Date().toISOString()
+        };
+
+        if (isEdit) {
+          const { error: updErr } = await supabase
+            .from('ims_purchases')
+            .update(purchaseDbPayload)
+            .eq('id', finalTxn.id);
+
+          if (!updErr) {
+            await supabase.from('ims_purchase_lines').delete().eq('purchase_id', finalTxn.id);
+            const lineRows = (finalTxn.lines || []).map(l => ({
+              purchase_id: finalTxn.id,
+              material_id: l.it,
+              billed_qty: l.billed || 0,
+              qty: l.qty,
+              rate: l.rate || 0
+            }));
+            if (lineRows.length) {
+              await supabase.from('ims_purchase_lines').insert(lineRows);
+            }
+          }
+        } else {
+          const { data: insPur, error: insErr } = await supabase
+            .from('ims_purchases')
+            .insert([purchaseDbPayload])
+            .select();
+
+          if (insErr) {
+            console.error('Supabase purchase insert failed:', insErr);
+          } else if (insPur && insPur[0]?.id) {
+            finalTxn.id = insPur[0].id;
+            const lineRows = (finalTxn.lines || []).map(l => ({
+              purchase_id: insPur[0].id,
+              material_id: l.it,
+              billed_qty: l.billed || 0,
+              qty: l.qty,
+              rate: l.rate || 0
+            }));
+            if (lineRows.length) {
+              await supabase.from('ims_purchase_lines').insert(lineRows);
+            }
+          }
+        }
+        if (fetchPurchasesFromDB) fetchPurchasesFromDB();
+      } catch (dbEx) {
+        console.error('Purchase database sync error:', dbEx);
+      } finally {
+        setIsSaving(false);
+      }
+    }
+
+    // If this is a Sales Return transaction (type === 'SR'), sync directly with Supabase ims_sales_returns & ims_sales_return_lines
+    if (type === 'SR' && supabase) {
+      try {
+        setIsSaving(true);
+        const srDbPayload = {
+          no: finalTxn.no,
+          date: finalTxn.date,
+          firm: finalTxn.firm || '',
+          party: finalTxn.party || '',
+          against: finalTxn.against || '',
+          reason: finalTxn.reason || 'Quality complaint',
+          loc: finalTxn.loc || '',
+          veh: finalTxn.veh || '',
+          ref: finalTxn.ref || '',
+          rem: finalTxn.rem || '',
+          op: finalTxn.op || operatorName,
+          updated_at: new Date().toISOString()
+        };
+
+        if (isEdit) {
+          const { error: updErr } = await supabase
+            .from('ims_sales_returns')
+            .update(srDbPayload)
+            .eq('id', finalTxn.id);
+
+          if (!updErr) {
+            await supabase.from('ims_sales_return_lines').delete().eq('sales_return_id', finalTxn.id);
+            const lineRows = (finalTxn.lines || []).map(l => ({
+              sales_return_id: finalTxn.id,
+              material_id: l.it,
+              qty: l.qty,
+              rate: l.rate || 0
+            }));
+            if (lineRows.length) {
+              await supabase.from('ims_sales_return_lines').insert(lineRows);
+            }
+          }
+        } else {
+          const { data: insSR, error: insErr } = await supabase
+            .from('ims_sales_returns')
+            .insert([srDbPayload])
+            .select();
+
+          if (insErr) {
+            console.error('Supabase sales return insert failed:', insErr);
+          } else if (insSR && insSR[0]?.id) {
+            finalTxn.id = insSR[0].id;
+            const lineRows = (finalTxn.lines || []).map(l => ({
+              sales_return_id: insSR[0].id,
+              material_id: l.it,
+              qty: l.qty,
+              rate: l.rate || 0
+            }));
+            if (lineRows.length) {
+              await supabase.from('ims_sales_return_lines').insert(lineRows);
+            }
+          }
+        }
+        if (fetchSalesReturnsFromDB) fetchSalesReturnsFromDB();
+      } catch (dbEx) {
+        console.error('Sales Return database sync error:', dbEx);
+      } finally {
+        setIsSaving(false);
+      }
+    }
+
+    // If this is a Purchase Return transaction (type === 'REJ'), sync directly with Supabase ims_purchase_returns & ims_purchase_return_lines
+    if (type === 'REJ' && supabase) {
+      try {
+        setIsSaving(true);
+        const prDbPayload = {
+          no: finalTxn.no,
+          date: finalTxn.date,
+          firm: finalTxn.firm || '',
+          party: finalTxn.party || '',
+          against: finalTxn.against || '',
+          reason: finalTxn.reason || 'High ash',
+          loc: finalTxn.loc || '',
+          veh: finalTxn.veh || '',
+          ref: finalTxn.ref || '',
+          rem: finalTxn.rem || '',
+          op: finalTxn.op || operatorName,
+          updated_at: new Date().toISOString()
+        };
+
+        if (isEdit) {
+          const { error: updErr } = await supabase
+            .from('ims_purchase_returns')
+            .update(prDbPayload)
+            .eq('id', finalTxn.id);
+
+          if (!updErr) {
+            await supabase.from('ims_purchase_return_lines').delete().eq('purchase_return_id', finalTxn.id);
+            const lineRows = (finalTxn.lines || []).map(l => ({
+              purchase_return_id: finalTxn.id,
+              material_id: l.it,
+              qty: l.qty,
+              rate: l.rate || 0
+            }));
+            if (lineRows.length) {
+              await supabase.from('ims_purchase_return_lines').insert(lineRows);
+            }
+          }
+        } else {
+          const { data: insPR, error: insErr } = await supabase
+            .from('ims_purchase_returns')
+            .insert([prDbPayload])
+            .select();
+
+          if (insErr) {
+            console.error('Supabase purchase return insert failed:', insErr);
+          } else if (insPR && insPR[0]?.id) {
+            finalTxn.id = insPR[0].id;
+            const lineRows = (finalTxn.lines || []).map(l => ({
+              purchase_return_id: insPR[0].id,
+              material_id: l.it,
+              qty: l.qty,
+              rate: l.rate || 0
+            }));
+            if (lineRows.length) {
+              await supabase.from('ims_purchase_return_lines').insert(lineRows);
+            }
+          }
+        }
+        if (fetchPurchaseReturnsFromDB) fetchPurchaseReturnsFromDB();
+      } catch (dbEx) {
+        console.error('Purchase Return database sync error:', dbEx);
+      } finally {
+        setIsSaving(false);
+      }
+    }
+
+    // If this is a Transfer transaction (type === 'TRF'), sync directly with Supabase ims_transfers & ims_transfer_lines
+    if (type === 'TRF' && supabase) {
+      try {
+        setIsSaving(true);
+        const trfDbPayload = {
+          no: finalTxn.no,
+          date: finalTxn.date,
+          firm: finalTxn.firm || '',
+          from_loc: finalTxn.loc || '',
+          to_loc: finalTxn.toLoc || '',
+          veh: finalTxn.veh || '',
+          ref: finalTxn.ref || '',
+          rem: finalTxn.rem || '',
+          op: finalTxn.op || operatorName,
+          updated_at: new Date().toISOString()
+        };
+
+        if (isEdit) {
+          const { error: updErr } = await supabase
+            .from('ims_transfers')
+            .update(trfDbPayload)
+            .eq('id', finalTxn.id);
+
+          if (!updErr) {
+            await supabase.from('ims_transfer_lines').delete().eq('transfer_id', finalTxn.id);
+            const lineRows = (finalTxn.lines || []).map(l => ({
+              transfer_id: finalTxn.id,
+              material_id: l.it,
+              qty: l.qty,
+              remarks: l.remarks || ''
+            }));
+            if (lineRows.length) {
+              await supabase.from('ims_transfer_lines').insert(lineRows);
+            }
+          }
+        } else {
+          const { data: insTRF, error: insErr } = await supabase
+            .from('ims_transfers')
+            .insert([trfDbPayload])
+            .select();
+
+          if (insErr) {
+            console.error('Supabase transfer insert failed:', insErr);
+          } else if (insTRF && insTRF[0]?.id) {
+            finalTxn.id = insTRF[0].id;
+            const lineRows = (finalTxn.lines || []).map(l => ({
+              transfer_id: insTRF[0].id,
+              material_id: l.it,
+              qty: l.qty,
+              remarks: l.remarks || ''
+            }));
+            if (lineRows.length) {
+              await supabase.from('ims_transfer_lines').insert(lineRows);
+            }
+          }
+        }
+        if (fetchTransfersFromDB) fetchTransfersFromDB();
+      } catch (dbEx) {
+        console.error('Transfer database sync error:', dbEx);
+      } finally {
+        setIsSaving(false);
+      }
     }
 
     setData({ ...data, txns: allTxns });

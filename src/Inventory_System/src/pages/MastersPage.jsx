@@ -4,6 +4,7 @@ import GenericPageLayout from '../components/GenericPageLayout';
 import { fmt, SvgIcon, IC } from '../utils/helpers';
 import Modal from '../components/Modal';
 import { usePagePermission } from '../../../hooks/usePagePermission';
+import supabase from '../../../SupabaseClient';
 
 const MASTER_CONFIG = {
   firms: [
@@ -44,7 +45,7 @@ const MASTER_CONFIG = {
 
 export default function MastersPage() {
   const { canWrite } = usePagePermission("Inventory (IMS)", "Masters");
-  const { data, setData, activeTabs, setActiveTabs, cx, nextId, showToast, showError } = useApp();
+  const { data, setData, activeTabs, setActiveTabs, cx, nextId, showToast, showError, fetchFirmsFromDB, fetchLocationsFromDB, fetchUnitsFromDB, fetchPartiesFromDB } = useApp();
 
   const currentTab = activeTabs.masters || 'firms';
   const setTab = tab => setActiveTabs(prev => ({ ...prev, masters: tab }));
@@ -140,7 +141,7 @@ export default function MastersPage() {
     showToast('Settings saved');
   };
 
-  const handleSaveModal = (formVals) => {
+  const handleSaveModal = async (formVals) => {
     if (!formVals.name?.trim()) {
       showError('Name is required');
       return;
@@ -158,6 +159,177 @@ export default function MastersPage() {
       return;
     }
 
+    // Direct Supabase sync for Firm Master
+    if (currentTab === 'firms' && supabase) {
+      try {
+        const firmPayload = {
+          name: formVals.name.trim(),
+          gst: formVals.gst || '',
+          addr: formVals.addr || '',
+          phone: formVals.phone || ''
+        };
+
+        if (isEdit) {
+          const { error: upErr } = await supabase
+            .from('ims_firms')
+            .update({ ...firmPayload, updated_at: new Date().toISOString() })
+            .eq('id', modalRecord.id);
+
+          if (upErr) {
+            console.error('Firm update failed:', upErr);
+            showError(`Update failed: ${upErr.message}`);
+            return;
+          }
+        } else {
+          const { data: insData, error: insErr } = await supabase
+            .from('ims_firms')
+            .insert([firmPayload])
+            .select();
+
+          if (insErr) {
+            console.error('Firm insert failed:', insErr);
+            showError(`Insert failed: ${insErr.message}`);
+            return;
+          }
+          if (insData && insData[0]) {
+            formVals.id = insData[0].id;
+          }
+        }
+
+        if (fetchFirmsFromDB) fetchFirmsFromDB();
+      } catch (dbEx) {
+        console.error('Firm DB exception:', dbEx);
+      }
+    }
+
+    // Direct Supabase sync for Storage Location Master
+    if (currentTab === 'locs' && supabase) {
+      try {
+        const locPayload = {
+          name: formVals.name.trim(),
+          kind: formVals.kind || 'Coal Yard',
+          addr: formVals.addr || '',
+          cap: parseFloat(formVals.cap) || 0
+        };
+
+        if (isEdit) {
+          const { error: upErr } = await supabase
+            .from('ims_locations')
+            .update({ ...locPayload, updated_at: new Date().toISOString() })
+            .eq('id', modalRecord.id);
+
+          if (upErr) {
+            console.error('Location update failed:', upErr);
+            showError(`Update failed: ${upErr.message}`);
+            return;
+          }
+        } else {
+          const { data: insData, error: insErr } = await supabase
+            .from('ims_locations')
+            .insert([locPayload])
+            .select();
+
+          if (insErr) {
+            console.error('Location insert failed:', insErr);
+            showError(`Insert failed: ${insErr.message}`);
+            return;
+          }
+          if (insData && insData[0]) {
+            formVals.id = insData[0].id;
+          }
+        }
+
+        if (fetchLocationsFromDB) fetchLocationsFromDB();
+      } catch (dbEx) {
+        console.error('Location DB exception:', dbEx);
+      }
+    }
+
+    // Direct Supabase sync for Unit Master
+    if (currentTab === 'units' && supabase) {
+      try {
+        const unitPayload = {
+          name: formVals.name.trim()
+        };
+
+        if (isEdit) {
+          const { error: upErr } = await supabase
+            .from('ims_units')
+            .update({ ...unitPayload, updated_at: new Date().toISOString() })
+            .eq('id', modalRecord.id);
+
+          if (upErr) {
+            console.error('Unit update failed:', upErr);
+            showError(`Update failed: ${upErr.message}`);
+            return;
+          }
+        } else {
+          const { data: insData, error: insErr } = await supabase
+            .from('ims_units')
+            .insert([unitPayload])
+            .select();
+
+          if (insErr) {
+            console.error('Unit insert failed:', insErr);
+            showError(`Insert failed: ${insErr.message}`);
+            return;
+          }
+          if (insData && insData[0]) {
+            formVals.id = insData[0].id;
+          }
+        }
+
+        if (fetchUnitsFromDB) fetchUnitsFromDB();
+      } catch (dbEx) {
+        console.error('Unit DB exception:', dbEx);
+      }
+    }
+
+    // Direct Supabase sync for Party Master
+    if (currentTab === 'parties' && supabase) {
+      try {
+        const partyPayload = {
+          name: formVals.name.trim(),
+          code: formVals.code || '',
+          role: formVals.role || 'Both',
+          gst: formVals.gst || '',
+          phone: formVals.phone || '',
+          city: formVals.city || ''
+        };
+
+        if (isEdit) {
+          const { error: upErr } = await supabase
+            .from('ims_parties')
+            .update({ ...partyPayload, updated_at: new Date().toISOString() })
+            .eq('id', modalRecord.id);
+
+          if (upErr) {
+            console.error('Party update failed:', upErr);
+            showError(`Update failed: ${upErr.message}`);
+            return;
+          }
+        } else {
+          const { data: insData, error: insErr } = await supabase
+            .from('ims_parties')
+            .insert([partyPayload])
+            .select();
+
+          if (insErr) {
+            console.error('Party insert failed:', insErr);
+            showError(`Insert failed: ${insErr.message}`);
+            return;
+          }
+          if (insData && insData[0]) {
+            formVals.id = insData[0].id;
+          }
+        }
+
+        if (fetchPartiesFromDB) fetchPartiesFromDB();
+      } catch (dbEx) {
+        console.error('Party DB exception:', dbEx);
+      }
+    }
+
     if (isEdit) {
       let updatedItems = [...data.items];
       if (currentTab === 'units') {
@@ -170,7 +342,7 @@ export default function MastersPage() {
       const updatedList = list.map(item => (item.id === modalRecord.id ? { ...item, ...formVals } : item));
       setData({ ...data, [currentTab]: updatedList, items: updatedItems });
     } else {
-      const newItem = { id: nextId(), ...formVals };
+      const newItem = { id: formVals.id || nextId(), ...formVals };
       setData({ ...data, [currentTab]: [...list, newItem] });
     }
 
@@ -178,7 +350,7 @@ export default function MastersPage() {
     setModalRecord(null);
   };
 
-  const handleDelete = (id) => {
+  const handleDelete = async (id) => {
     const record = data[currentTab]?.find(x => x.id === id);
     if (!record) return;
 
@@ -198,6 +370,86 @@ export default function MastersPage() {
     }
 
     if (!window.confirm(`Delete ${record.name}?`)) return;
+
+    // Direct Supabase sync for Firm Master delete
+    if (currentTab === 'firms' && supabase) {
+      try {
+        const { error: delErr } = await supabase
+          .from('ims_firms')
+          .delete()
+          .eq('id', id);
+
+        if (delErr) {
+          console.error('Firm delete failed:', delErr);
+          showError(`Delete failed: ${delErr.message}`);
+          return;
+        }
+
+        if (fetchFirmsFromDB) fetchFirmsFromDB();
+      } catch (dbEx) {
+        console.error('Firm DB delete error:', dbEx);
+      }
+    }
+
+    // Direct Supabase sync for Storage Location Master delete
+    if (currentTab === 'locs' && supabase) {
+      try {
+        const { error: delErr } = await supabase
+          .from('ims_locations')
+          .delete()
+          .eq('id', id);
+
+        if (delErr) {
+          console.error('Location delete failed:', delErr);
+          showError(`Delete failed: ${delErr.message}`);
+          return;
+        }
+
+        if (fetchLocationsFromDB) fetchLocationsFromDB();
+      } catch (dbEx) {
+        console.error('Location DB delete error:', dbEx);
+      }
+    }
+
+    // Direct Supabase sync for Unit Master delete
+    if (currentTab === 'units' && supabase) {
+      try {
+        const { error: delErr } = await supabase
+          .from('ims_units')
+          .delete()
+          .eq('id', id);
+
+        if (delErr) {
+          console.error('Unit delete failed:', delErr);
+          showError(`Delete failed: ${delErr.message}`);
+          return;
+        }
+
+        if (fetchUnitsFromDB) fetchUnitsFromDB();
+      } catch (dbEx) {
+        console.error('Unit DB delete error:', dbEx);
+      }
+    }
+
+    // Direct Supabase sync for Party Master delete
+    if (currentTab === 'parties' && supabase) {
+      try {
+        const { error: delErr } = await supabase
+          .from('ims_parties')
+          .delete()
+          .eq('id', id);
+
+        if (delErr) {
+          console.error('Party delete failed:', delErr);
+          showError(`Delete failed: ${delErr.message}`);
+          return;
+        }
+
+        if (fetchPartiesFromDB) fetchPartiesFromDB();
+      } catch (dbEx) {
+        console.error('Party DB delete error:', dbEx);
+      }
+    }
 
     setData({
       ...data,
@@ -260,8 +512,7 @@ export default function MastersPage() {
           ['firms', 'Firms'],
           ['locs', 'Storage Locations'],
           ['units', 'Units'],
-          ['parties', 'Parties (Suppliers / Customers)'],
-          ['gen', 'General (Planning & Settings)']
+          ['parties', 'Parties (Suppliers / Customers)']
         ].map(([key, label]) => (
           <a
             key={key}

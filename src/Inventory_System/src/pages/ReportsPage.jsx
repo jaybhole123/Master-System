@@ -29,16 +29,8 @@ const REPORT_GROUPS = [
     ]
   ],
   [
-    'Production',
-    [
-      ['job', 'Job Card / Yield'],
-      ['batch', 'Batch Detail']
-    ]
-  ],
-  [
     'Analysis',
     [
-      ['reorder', 'Re-order'],
       ['fsn', 'FSN'],
       ['transit', 'Transit Loss'],
       ['quality', 'Coal Quality'],

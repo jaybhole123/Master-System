@@ -28,11 +28,145 @@ import {
 
 const STORAGE_KEY = "coalDispatchV2";
 
+const DUMMY_DISPATCH_DATA = {
+  dos: [
+    {
+      id: "do-101",
+      co: "JAI BHOLE TRADERS",
+      no: "DO/SECL/2026/089",
+      mines: "Gevra OC",
+      grade: "G-11",
+      tot: 2500,
+      vf: "2026-11-01",
+      vt: "2026-12-15",
+      parties: [
+        { id: "allot-1", name: "SHYAM STEEL & POWER LTD", qty: 1200 },
+        { id: "allot-2", name: "BALAJI ENERGY PVT LTD", qty: 800 }
+      ]
+    },
+    {
+      id: "do-102",
+      co: "HINDUSTAN DHAATU LTD",
+      no: "DO/SECL/2026/114",
+      mines: "Dipka Expansion",
+      grade: "G-10",
+      tot: 1800,
+      vf: "2026-11-10",
+      vt: "2026-12-25",
+      parties: [
+        { id: "allot-3", name: "MAHAMAYA SPONGE IRON LTD", qty: 1000 },
+        { id: "allot-4", name: "RAIPUR POWER & ISPAT", qty: 500 }
+      ]
+    },
+    {
+      id: "do-103",
+      co: "NANDAN SMELTERS PVT LTD",
+      no: "DO/SECL/2026/205",
+      mines: "Kusmunda OC",
+      grade: "G-13",
+      tot: 3000,
+      vf: "2026-11-20",
+      vt: "2026-12-30",
+      parties: [
+        { id: "allot-5", name: "SHREE BAJRANG POWER & ISPAT", qty: 1500 }
+      ]
+    }
+  ],
+  trucks: [
+    {
+      id: "trk-1",
+      did: "do-101",
+      pid: "allot-1",
+      no: "CG-04-NX-1122",
+      driver: "Bhole Roadlines",
+      tp: "TP-98231",
+      fromLoc: "Gevra OC",
+      toLoc: "Siltara Plant",
+      freight: 480,
+      date: "2026-11-25",
+      qty: 35.5,
+      done: true
+    },
+    {
+      id: "trk-2",
+      did: "do-101",
+      pid: "allot-1",
+      no: "CG-07-AL-4455",
+      driver: "Choudhary Transport",
+      tp: "TP-98245",
+      fromLoc: "Gevra OC",
+      toLoc: "Siltara Plant",
+      freight: 480,
+      date: "2026-11-26",
+      qty: 38.2,
+      done: true
+    },
+    {
+      id: "trk-3",
+      did: "do-101",
+      pid: "allot-2",
+      no: "CG-04-JB-9900",
+      driver: "Bhole Roadlines",
+      tp: "TP-98310",
+      fromLoc: "Gevra OC",
+      toLoc: "Urla Yard",
+      freight: 450,
+      date: "2026-11-27",
+      qty: 34.8,
+      done: false
+    },
+    {
+      id: "trk-4",
+      did: "do-102",
+      pid: "allot-3",
+      no: "CG-10-BK-7788",
+      driver: "Maa Durga Logistics",
+      tp: "TP-98402",
+      fromLoc: "Dipka OC",
+      toLoc: "Mandir Hasaud",
+      freight: 510,
+      date: "2026-11-28",
+      qty: 36.4,
+      done: true
+    },
+    {
+      id: "trk-5",
+      did: "do-102",
+      pid: "allot-4",
+      no: "CG-04-MK-1234",
+      driver: "Bhole Roadlines",
+      tp: "TP-98450",
+      fromLoc: "Dipka OC",
+      toLoc: "Siltara Yard",
+      freight: 490,
+      date: "2026-11-29",
+      qty: 37.1,
+      done: false
+    },
+    {
+      id: "trk-6",
+      did: "do-103",
+      pid: "allot-5",
+      no: "CG-12-TR-5566",
+      driver: "National Roadways",
+      tp: "TP-98511",
+      fromLoc: "Kusmunda OC",
+      toLoc: "Tilda Plant",
+      freight: 530,
+      date: "2026-11-30",
+      qty: 39.0,
+      done: false
+    }
+  ],
+  act: "do-101",
+  nid: 100
+};
+
 const defaultState = () => ({
-  dos: [],
-  trucks: [],
-  act: 0,
-  nid: 10
+  dos: DUMMY_DISPATCH_DATA.dos,
+  trucks: DUMMY_DISPATCH_DATA.trucks,
+  act: "do-101",
+  nid: 100
 });
 
 class DispatchErrorBoundary extends React.Component {
@@ -106,8 +240,12 @@ function DispatchPageContent() {
   const [selectedTruckIds, setSelectedTruckIds] = useState(new Set());
   const [selectedCompanyFilter, setSelectedCompanyFilter] = useState("ALL");
   const [selectedDOMasterDONoFilter, setSelectedDOMasterDONoFilter] = useState("ALL");
-  const [mainSectionTab, setMainSectionTab] = useState("do-master"); // 'do-master' | 'party-order' | 'truck-dispatch'
+  const [mainSectionTab, setMainSectionTab] = useState("do-master"); // 'do-master' | 'party-order' | 'truck-dispatch' | 'reports'
   const [activeTab, setActiveTab] = useState("pending"); // 'pending' | 'history' for truck dispatch
+  const [reportSubTab, setReportSubTab] = useState("do-wise"); // 'do-wise' | 'receiver-wise' | 'truck-summary' | 'mines-grade'
+  const [reportSearch, setReportSearch] = useState("");
+  const [reportDateFrom, setReportDateFrom] = useState("");
+  const [reportDateTo, setReportDateTo] = useState("");
 
   // Modal State
   const [modalConfig, setModalConfig] = useState({
@@ -193,13 +331,10 @@ function DispatchPageContent() {
       }
       setDbTruckEntries(truckData || []);
 
-      // If DB queries succeeded, the database is the Single Source of Truth
-      // If DB has 0 DOs and 0 trucks, clear stale localStorage cache so UI shows empty state
+      // If DB has 0 DOs and 0 trucks, load rich dummy testing data
       if ((!doData || doData.length === 0) && (!truckData || truckData.length === 0)) {
-        try {
-          localStorage.removeItem(STORAGE_KEY);
-          localStorage.removeItem("coalDispatchV1");
-        } catch (e) {}
+        setStore(defaultState());
+        return;
       }
 
       setStore((prev) => {
@@ -2500,6 +2635,71 @@ function DispatchPageContent() {
               </div>
             </>
           )}
+
+          {/* TAB 4: DISPATCH REPORTS STATS */}
+          {mainSectionTab === "reports" && (
+            <>
+              <div className="bg-white border border-slate-200/90 rounded-md p-2.5 sm:p-3 flex items-center gap-2 sm:gap-2.5 shadow-2xs hover:shadow-xs transition-all min-w-0">
+                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-md bg-red-50 text-[#e7000b] flex items-center justify-center shrink-0 border border-red-100">
+                  <Package className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 uppercase tracking-tight block truncate">Total DOs</span>
+                  <div className="text-[13px] sm:text-[14px] xl:text-[15px] font-bold text-slate-900 leading-tight whitespace-nowrap">
+                    {(store?.dos || []).length}
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200/90 rounded-md p-2.5 sm:p-3 flex items-center gap-2 sm:gap-2.5 shadow-2xs hover:shadow-xs transition-all min-w-0">
+                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-md bg-slate-50 text-slate-600 flex items-center justify-center shrink-0 border border-slate-200">
+                  <Scale className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 uppercase tracking-tight block truncate">Total DO Qty</span>
+                  <div className="text-[13px] sm:text-[14px] xl:text-[15px] font-bold text-slate-900 leading-tight whitespace-nowrap">
+                    {formatNumber(totalDOQty)} <span className="text-[10px] sm:text-[11px] font-semibold text-slate-400">MT</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200/90 rounded-md p-2.5 sm:p-3 flex items-center gap-2 sm:gap-2.5 shadow-2xs hover:shadow-xs transition-all min-w-0">
+                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-md bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100">
+                  <Truck className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 uppercase tracking-tight block truncate">Total Dispatched</span>
+                  <div className="text-[13px] sm:text-[14px] xl:text-[15px] font-bold text-emerald-600 leading-tight whitespace-nowrap">
+                    {formatNumber(totalDispatched)} <span className="text-[10px] sm:text-[11px] font-semibold text-slate-400">MT</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200/90 rounded-md p-2.5 sm:p-3 flex items-center gap-2 sm:gap-2.5 shadow-2xs hover:shadow-xs transition-all min-w-0">
+                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-md bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
+                  <Hourglass className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 uppercase tracking-tight block truncate">Remaining Balance</span>
+                  <div className="text-[13px] sm:text-[14px] xl:text-[15px] font-bold text-blue-600 leading-tight whitespace-nowrap">
+                    {formatNumber(totalBalance)} <span className="text-[10px] sm:text-[11px] font-semibold text-slate-400">MT</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200/90 rounded-md p-2.5 sm:p-3 flex items-center gap-2 sm:gap-2.5 shadow-2xs hover:shadow-xs transition-all min-w-0">
+                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-md bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 border border-purple-100">
+                  <Hash className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 uppercase tracking-tight block truncate">Total Trucks</span>
+                  <div className="text-[13px] sm:text-[14px] xl:text-[15px] font-bold text-slate-900 leading-tight whitespace-nowrap">
+                    {totalTrucksCount}
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Main 3 Section Tabs - Executive Segmented Pill Design */}
@@ -2551,6 +2751,18 @@ function DispatchPageContent() {
               }`}>
                 {activeTrucks.length}
               </span>
+            </button>
+
+            <button
+              onClick={() => setMainSectionTab("reports")}
+              className={`px-3.5 sm:px-4 py-1.5 rounded-md text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+                mainSectionTab === "reports"
+                  ? "bg-gradient-to-r from-[#dc2626] to-[#ef4444] text-white shadow-md shadow-red-500/20 ring-1 ring-red-400/30"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-white/80"
+              }`}
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <span>Dispatch Reports</span>
             </button>
           </div>
         </div>
@@ -3219,12 +3431,12 @@ function DispatchPageContent() {
         {/* Section 3: Truck wise Dispatch */}
         {mainSectionTab === "truck-dispatch" && (
           <section className="space-y-3">
-          <div className="flex items-center justify-between gap-2.5 flex-wrap">
-            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2.5">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <h2 className="text-base font-bold text-slate-900 shrink-0">
               Truck wise Dispatch
             </h2>
 
-            <div className="flex items-center gap-3 flex-wrap">
+            <div className="flex items-center gap-2.5 flex-wrap justify-between md:justify-end flex-1">
               {/* Filter Group with its own spacing */}
               <div className="flex items-center gap-2 flex-wrap">
                 {/* DO Party Filter Dropdown */}
@@ -3789,6 +4001,523 @@ function DispatchPageContent() {
               </div>
             )}
           </div>
+          </section>
+        )}
+
+        {/* Section 4: Dispatch Reports */}
+        {mainSectionTab === "reports" && (
+          <section className="space-y-4">
+            {/* Header & Sub-Report Pills */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white p-3.5 rounded-xl border border-slate-200/90 shadow-2xs">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-bold text-slate-500 uppercase tracking-tight mr-1">Report Type:</span>
+                {[
+                  ["do-wise", "DO Wise Summary"],
+                  ["receiver-wise", "Receiver Party Statement"],
+                  ["truck-summary", "Truck Wise Log"],
+                  ["mines-grade", "Mines & Grade Analysis"]
+                ].map(([key, label]) => (
+                  <button
+                    key={key}
+                    onClick={() => {
+                      setReportSubTab(key);
+                      setReportSearch("");
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      reportSubTab === key
+                        ? "bg-red-600 text-white shadow-xs"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Action Buttons: Export Excel / PDF & Main Report */}
+              <div className="flex items-center gap-2 flex-wrap">
+                <input
+                  type="text"
+                  placeholder="Search report..."
+                  value={reportSearch}
+                  onChange={(e) => setReportSearch(e.target.value)}
+                  className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-200 w-44"
+                />
+
+                <button
+                  onClick={exportTruckDispatchExcel}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 transition-all shadow-2xs cursor-pointer"
+                  title="Export Excel"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Excel</span>
+                </button>
+
+                <button
+                  onClick={exportMainReportPDF}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 transition-all shadow-2xs cursor-pointer"
+                  title="Full Consolidated Dispatch Report"
+                >
+                  <Download className="w-3.5 h-3.5 text-amber-600" />
+                  <span>Full PDF Report</span>
+                </button>
+              </div>
+            </div>
+
+            {/* SUB-REPORT 1: DO WISE SUMMARY */}
+            {reportSubTab === "do-wise" && (() => {
+              const doReportRows = (store?.dos || [])
+                .map((d, idx) => {
+                  const disp = getDODispatched(d);
+                  const bal = Math.max(0, (d.tot || 0) - disp);
+                  const allotted = getDOAllotted(d);
+                  const unallotted = Math.max(0, (d.tot || 0) - allotted);
+                  const dTrucks = (store?.trucks || []).filter((t) => t.did === d.id);
+                  const pct = d.tot > 0 ? Math.min(100, (disp / d.tot) * 100) : 0;
+                  const expiry = getExpiryDetails(d.vt, d.vf);
+
+                  return {
+                    idx: idx + 1,
+                    id: d.id,
+                    co: d.co,
+                    no: getDOName(d),
+                    mines: d.mines || "-",
+                    grade: d.grade || "-",
+                    tot: d.tot || 0,
+                    allotted,
+                    unallotted,
+                    disp,
+                    bal,
+                    pct,
+                    truckCount: dTrucks.length,
+                    partiesCount: (d.parties || []).length,
+                    expiry
+                  };
+                })
+                .filter((r) => {
+                  if (!reportSearch) return true;
+                  const q = reportSearch.toLowerCase();
+                  return (
+                    r.co.toLowerCase().includes(q) ||
+                    r.no.toLowerCase().includes(q) ||
+                    r.mines.toLowerCase().includes(q) ||
+                    r.grade.toLowerCase().includes(q)
+                  );
+                });
+
+              const sumTot = doReportRows.reduce((a, b) => a + b.tot, 0);
+              const sumAllot = doReportRows.reduce((a, b) => a + b.allotted, 0);
+              const sumDisp = doReportRows.reduce((a, b) => a + b.disp, 0);
+              const sumBal = doReportRows.reduce((a, b) => a + b.bal, 0);
+              const sumTrucks = doReportRows.reduce((a, b) => a + b.truckCount, 0);
+
+              return (
+                <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
+                  <table className="w-full text-left border-collapse min-w-max">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">
+                        <th className="py-3 px-4 text-center">#</th>
+                        <th className="py-3 px-4">DO Party Name</th>
+                        <th className="py-3 px-4">DO No.</th>
+                        <th className="py-3 px-4">Mines</th>
+                        <th className="py-3 px-4">Grade</th>
+                        <th className="py-3 px-4 text-center">Expiry</th>
+                        <th className="py-3 px-4 text-right">DO Qty (MT)</th>
+                        <th className="py-3 px-4 text-right">Allotted (MT)</th>
+                        <th className="py-3 px-4 text-right">Dispatched (MT)</th>
+                        <th className="py-3 px-4 text-right">Balance (MT)</th>
+                        <th className="py-3 px-4 w-32">Progress</th>
+                        <th className="py-3 px-4 text-center">Trucks</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-xs whitespace-nowrap">
+                      {doReportRows.length ? (
+                        doReportRows.map((r) => (
+                          <tr key={r.id} className="hover:bg-red-50/30 transition-colors">
+                            <td className="py-3 px-4 text-center text-slate-400 font-medium">{r.idx}</td>
+                            <td className="py-3 px-4 font-bold text-slate-900">{r.co}</td>
+                            <td className="py-3 px-4 font-semibold text-red-600">{r.no}</td>
+                            <td className="py-3 px-4 text-slate-700">{r.mines}</td>
+                            <td className="py-3 px-4 font-medium text-slate-800">{r.grade}</td>
+                            <td className="py-3 px-4 text-center">
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${r.expiry.badgeClass}`}>
+                                {r.expiry.text}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-right font-bold text-slate-900">{formatNumber(r.tot)}</td>
+                            <td className="py-3 px-4 text-right font-semibold text-slate-700">{formatNumber(r.allotted)}</td>
+                            <td className="py-3 px-4 text-right font-bold text-emerald-700">{formatNumber(r.disp)}</td>
+                            <td className={`py-3 px-4 text-right font-bold ${r.bal > 0 ? "text-amber-600" : "text-emerald-600"}`}>
+                              {formatNumber(r.bal)}
+                            </td>
+                            <td className="py-3 px-4">
+                              <div className="flex items-center gap-1.5">
+                                <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+                                  <div
+                                    className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full"
+                                    style={{ width: `${r.pct}%` }}
+                                  />
+                                </div>
+                                <span className="text-[10px] font-bold text-slate-600">{Math.round(r.pct)}%</span>
+                              </div>
+                            </td>
+                            <td className="py-3 px-4 text-center font-bold text-slate-800">{r.truckCount}</td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan="12" className="py-8 text-center text-slate-400">No DO records found.</td>
+                        </tr>
+                      )}
+                    </tbody>
+                    {doReportRows.length > 0 && (
+                      <tfoot className="bg-slate-100/90 font-bold text-xs text-slate-900 border-t-2 border-slate-300 whitespace-nowrap">
+                        <tr>
+                          <td colSpan="6" className="py-3 px-4 text-right uppercase tracking-wider text-red-700">Total Summary:</td>
+                          <td className="py-3 px-4 text-right text-slate-900">{formatNumber(sumTot)} MT</td>
+                          <td className="py-3 px-4 text-right text-slate-700">{formatNumber(sumAllot)} MT</td>
+                          <td className="py-3 px-4 text-right text-emerald-700">{formatNumber(sumDisp)} MT</td>
+                          <td className="py-3 px-4 text-right text-amber-600">{formatNumber(sumBal)} MT</td>
+                          <td colSpan="1"></td>
+                          <td className="py-3 px-4 text-center text-slate-900">{sumTrucks}</td>
+                        </tr>
+                      </tfoot>
+                    )}
+                  </table>
+                </div>
+              );
+            })()}
+
+            {/* SUB-REPORT 2: RECEIVER PARTY STATEMENT */}
+            {reportSubTab === "receiver-wise" && (() => {
+              const partyMap = new Map();
+              (store?.dos || []).forEach((d) => {
+                (d.parties || []).forEach((p) => {
+                  const key = `${p.name}___${d.no}`;
+                  const disp = getPartyDispatched(p.id);
+                  const bal = Math.max(0, p.qty - disp);
+                  const truckCount = (store?.trucks || []).filter((t) => t.pid === p.id).length;
+
+                  partyMap.set(key, {
+                    receiverName: p.name,
+                    doParty: d.co,
+                    doNo: getDOName(d),
+                    mines: d.mines || "-",
+                    grade: d.grade || "-",
+                    orderQty: p.qty,
+                    dispatched: disp,
+                    balance: bal,
+                    trucks: truckCount,
+                    pct: p.qty > 0 ? Math.min(100, (disp / p.qty) * 100) : 0
+                  });
+                });
+              });
+
+              const partyRows = Array.from(partyMap.values()).filter((r) => {
+                if (!reportSearch) return true;
+                const q = reportSearch.toLowerCase();
+                return (
+                  r.receiverName.toLowerCase().includes(q) ||
+                  r.doParty.toLowerCase().includes(q) ||
+                  r.doNo.toLowerCase().includes(q)
+                );
+              });
+
+              const sumOrder = partyRows.reduce((a, b) => a + b.orderQty, 0);
+              const sumDisp = partyRows.reduce((a, b) => a + b.dispatched, 0);
+              const sumBal = partyRows.reduce((a, b) => a + b.balance, 0);
+              const sumTrk = partyRows.reduce((a, b) => a + b.trucks, 0);
+
+              return (
+                <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
+                  <table className="w-full text-left border-collapse min-w-max">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">
+                        <th className="py-3 px-4 text-center">#</th>
+                        <th className="py-3 px-4">Receiver Party Name</th>
+                        <th className="py-3 px-4">DO Party Name</th>
+                        <th className="py-3 px-4">DO No.</th>
+                        <th className="py-3 px-4">Mines</th>
+                        <th className="py-3 px-4">Grade</th>
+                        <th className="py-3 px-4 text-right">Allotted Order (MT)</th>
+                        <th className="py-3 px-4 text-right">Dispatched Qty (MT)</th>
+                        <th className="py-3 px-4 text-right">Remaining Bal (MT)</th>
+                        <th className="py-3 px-4 w-32">Status</th>
+                        <th className="py-3 px-4 text-center">Trucks</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-xs whitespace-nowrap">
+                      {partyRows.length ? (
+                        partyRows.map((r, idx) => (
+                          <tr key={idx} className="hover:bg-red-50/30 transition-colors">
+                            <td className="py-3 px-4 text-center text-slate-400 font-medium">{idx + 1}</td>
+                            <td className="py-3 px-4 font-bold text-slate-900">{r.receiverName}</td>
+                            <td className="py-3 px-4 font-semibold text-slate-700">{r.doParty}</td>
+                            <td className="py-3 px-4 font-medium text-red-600">{r.doNo}</td>
+                            <td className="py-3 px-4 text-slate-600">{r.mines}</td>
+                            <td className="py-3 px-4 text-slate-800">{r.grade}</td>
+                            <td className="py-3 px-4 text-right font-bold text-slate-900">{formatNumber(r.orderQty)}</td>
+                            <td className="py-3 px-4 text-right font-bold text-emerald-700">{formatNumber(r.dispatched)}</td>
+                            <td className={`py-3 px-4 text-right font-bold ${r.balance > 0 ? "text-amber-600" : "text-emerald-600"}`}>
+                              {formatNumber(r.balance)}
+                            </td>
+                            <td className="py-3 px-4">
+                              <span className={`px-2 py-0.5 rounded text-[10.5px] font-bold ${
+                                r.balance === 0
+                                  ? "bg-emerald-100 text-emerald-800"
+                                  : r.dispatched > 0
+                                  ? "bg-amber-100 text-amber-800"
+                                  : "bg-slate-100 text-slate-700"
+                              }`}>
+                                {r.balance === 0 ? "Fully Dispatched" : `${Math.round(r.pct)}% Lifted`}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-center font-bold text-slate-800">{r.trucks}</td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan="11" className="py-8 text-center text-slate-400">No receiver party allotments found.</td>
+                        </tr>
+                      )}
+                    </tbody>
+                    {partyRows.length > 0 && (
+                      <tfoot className="bg-slate-100/90 font-bold text-xs text-slate-900 border-t-2 border-slate-300 whitespace-nowrap">
+                        <tr>
+                          <td colSpan="6" className="py-3 px-4 text-right uppercase tracking-wider text-red-700">Total Party Summary:</td>
+                          <td className="py-3 px-4 text-right text-slate-900">{formatNumber(sumOrder)} MT</td>
+                          <td className="py-3 px-4 text-right text-emerald-700">{formatNumber(sumDisp)} MT</td>
+                          <td className="py-3 px-4 text-right text-amber-600">{formatNumber(sumBal)} MT</td>
+                          <td></td>
+                          <td className="py-3 px-4 text-center text-slate-900">{sumTrk}</td>
+                        </tr>
+                      </tfoot>
+                    )}
+                  </table>
+                </div>
+              );
+            })()}
+
+            {/* SUB-REPORT 3: TRUCK WISE LOG */}
+            {reportSubTab === "truck-summary" && (() => {
+              const truckRows = (store?.trucks || []).map((t, idx) => {
+                const tDO = (store?.dos || []).find((d) => d.id === t.did);
+                const party = (tDO?.parties || []).find((p) => p.id === t.pid);
+                return {
+                  idx: idx + 1,
+                  ...t,
+                  doParty: tDO?.co || "-",
+                  doNo: tDO ? getDOName(tDO) : "-",
+                  receiverParty: party?.name || "-",
+                  mines: tDO?.mines || "-",
+                  grade: tDO?.grade || "-"
+                };
+              }).filter((r) => {
+                if (!reportSearch) return true;
+                const q = reportSearch.toLowerCase();
+                return (
+                  r.no.toLowerCase().includes(q) ||
+                  r.doParty.toLowerCase().includes(q) ||
+                  r.receiverParty.toLowerCase().includes(q) ||
+                  (r.driver || "").toLowerCase().includes(q) ||
+                  (r.tp || "").toLowerCase().includes(q)
+                );
+              });
+
+              const sumNetWt = truckRows.reduce((a, b) => a + (parseFloat(b.qty) || 0), 0);
+
+              return (
+                <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
+                  <table className="w-full text-left border-collapse min-w-max">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">
+                        <th className="py-3 px-4 text-center">#</th>
+                        <th className="py-3 px-4">Date</th>
+                        <th className="py-3 px-4">Truck No.</th>
+                        <th className="py-3 px-4">DO Party Name</th>
+                        <th className="py-3 px-4">DO No.</th>
+                        <th className="py-3 px-4">Receiver Party</th>
+                        <th className="py-3 px-4">Transporter</th>
+                        <th className="py-3 px-4">TP No.</th>
+                        <th className="py-3 px-4">Route</th>
+                        <th className="py-3 px-4 text-right">Freight Rate (₹)</th>
+                        <th className="py-3 px-4 text-right">Net Wt (MT)</th>
+                        <th className="py-3 px-4 text-center">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-xs whitespace-nowrap">
+                      {truckRows.length ? (
+                        truckRows.map((t) => (
+                          <tr key={t.id} className="hover:bg-red-50/30 transition-colors">
+                            <td className="py-3 px-4 text-center text-slate-400 font-medium">{t.idx}</td>
+                            <td className="py-3 px-4 text-slate-700">{formatDate(t.date)}</td>
+                            <td className="py-3 px-4 font-bold text-slate-900">{t.no}</td>
+                            <td className="py-3 px-4 font-semibold text-slate-700">{t.doParty}</td>
+                            <td className="py-3 px-4 text-red-600 font-medium">{t.doNo}</td>
+                            <td className="py-3 px-4 font-bold text-slate-900">{t.receiverParty}</td>
+                            <td className="py-3 px-4 text-slate-700">{t.driver || "-"}</td>
+                            <td className="py-3 px-4 text-slate-600">{t.tp || "-"}</td>
+                            <td className="py-3 px-4 text-slate-700">{t.fromLoc} → {t.toLoc}</td>
+                            <td className="py-3 px-4 text-right font-medium text-slate-800">
+                              {t.freight ? `₹${formatNumber(t.freight)}` : "-"}
+                            </td>
+                            <td className="py-3 px-4 text-right font-bold text-slate-900">{formatNumber(t.qty)}</td>
+                            <td className="py-3 px-4 text-center">
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                t.done ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
+                              }`}>
+                                {t.done ? "Dispatched" : "Pending"}
+                              </span>
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan="12" className="py-8 text-center text-slate-400">No truck entries found.</td>
+                        </tr>
+                      )}
+                    </tbody>
+                    {truckRows.length > 0 && (
+                      <tfoot className="bg-slate-100/90 font-bold text-xs text-slate-900 border-t-2 border-slate-300 whitespace-nowrap">
+                        <tr>
+                          <td colSpan="10" className="py-3 px-4 text-right uppercase tracking-wider text-red-700">Total Net Weight:</td>
+                          <td className="py-3 px-4 text-right text-emerald-700">{formatNumber(sumNetWt)} MT</td>
+                          <td></td>
+                        </tr>
+                      </tfoot>
+                    )}
+                  </table>
+                </div>
+              );
+            })()}
+
+            {/* SUB-REPORT 4: MINES & GRADE ANALYSIS */}
+            {reportSubTab === "mines-grade" && (() => {
+              const mgRows = [];
+              (store?.dos || []).forEach((d) => {
+                const doName = getDOName(d);
+                const disp = getDODispatched(d);
+                const bal = Math.max(0, (d.tot || 0) - disp);
+                const parties = (d.parties || []).map((p) => p.name).filter(Boolean);
+                const partiesStr = parties.length > 0 ? parties.join(", ") : "Unallotted";
+                const dTrucks = (store?.trucks || []).filter((t) => t.did === d.id);
+                const pct = d.tot > 0 ? Math.min(100, (disp / d.tot) * 100) : 0;
+
+                mgRows.push({
+                  id: d.id,
+                  mines: d.mines || "-",
+                  grade: d.grade || "-",
+                  doParty: d.co || "-",
+                  doNo: doName,
+                  receiverParties: partiesStr,
+                  partiesList: d.parties || [],
+                  tot: d.tot || 0,
+                  dispatched: disp,
+                  balance: bal,
+                  truckCount: dTrucks.length,
+                  pct
+                });
+              });
+
+              const filteredRows = mgRows
+                .filter((r) => {
+                  if (!reportSearch) return true;
+                  const q = reportSearch.toLowerCase();
+                  return (
+                    r.mines.toLowerCase().includes(q) ||
+                    r.grade.toLowerCase().includes(q) ||
+                    r.doParty.toLowerCase().includes(q) ||
+                    r.doNo.toLowerCase().includes(q) ||
+                    r.receiverParties.toLowerCase().includes(q)
+                  );
+                });
+
+              const sumTot = filteredRows.reduce((a, b) => a + b.tot, 0);
+              const sumDisp = filteredRows.reduce((a, b) => a + b.dispatched, 0);
+              const sumBal = filteredRows.reduce((a, b) => a + b.balance, 0);
+              const sumTrks = filteredRows.reduce((a, b) => a + b.truckCount, 0);
+
+              return (
+                <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
+                  <table className="w-full text-left border-collapse min-w-max">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">
+                        <th className="py-3 px-4 text-center">#</th>
+                        <th className="py-3 px-4">Mines Name</th>
+                        <th className="py-3 px-4">Coal Grade</th>
+                        <th className="py-3 px-4">DO Party Name</th>
+                        <th className="py-3 px-4">DO No.</th>
+                        <th className="py-3 px-4">Receiver Party Name</th>
+                        <th className="py-3 px-4 text-right">DO Qty (MT)</th>
+                        <th className="py-3 px-4 text-right">Dispatched (MT)</th>
+                        <th className="py-3 px-4 text-right">Balance Qty (MT)</th>
+                        <th className="py-3 px-4 w-36">Lifting Progress</th>
+                        <th className="py-3 px-4 text-center">Trucks</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-xs whitespace-nowrap">
+                      {filteredRows.length ? (
+                        filteredRows.map((r, idx) => (
+                          <tr key={r.id || idx} className="hover:bg-red-50/30 transition-colors">
+                            <td className="py-3 px-4 text-center text-slate-400 font-medium">{idx + 1}</td>
+                            <td className="py-3 px-4 font-bold text-slate-900">{r.mines}</td>
+                            <td className="py-3 px-4 font-semibold text-red-600">{r.grade}</td>
+                            <td className="py-3 px-4 font-bold text-slate-800">{r.doParty}</td>
+                            <td className="py-3 px-4 font-semibold text-slate-900">{r.doNo}</td>
+                            <td className="py-3 px-4 font-medium text-slate-700 max-w-xs truncate" title={r.receiverParties}>
+                              {r.partiesList.length > 0 ? (
+                                <div className="flex flex-wrap gap-1">
+                                  {r.partiesList.map((p, pIdx) => (
+                                    <span key={pIdx} className="bg-slate-100 px-2 py-0.5 rounded text-[10.5px] font-semibold text-slate-800 border border-slate-200">
+                                      {p.name} ({formatNumber(p.qty)} MT)
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <span className="text-slate-400 italic">Unallotted</span>
+                              )}
+                            </td>
+                            <td className="py-3 px-4 text-right font-bold text-slate-900">{formatNumber(r.tot)}</td>
+                            <td className="py-3 px-4 text-right font-bold text-emerald-700">{formatNumber(r.dispatched)}</td>
+                            <td className={`py-3 px-4 text-right font-bold ${r.balance > 0 ? "text-amber-600" : "text-emerald-600"}`}>
+                              {formatNumber(r.balance)}
+                            </td>
+                            <td className="py-3 px-4">
+                              <div className="flex items-center gap-1.5">
+                                <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+                                  <div
+                                    className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full"
+                                    style={{ width: `${r.pct}%` }}
+                                  />
+                                </div>
+                                <span className="text-[10px] font-bold text-slate-600">{Math.round(r.pct)}%</span>
+                              </div>
+                            </td>
+                            <td className="py-3 px-4 text-center font-bold text-slate-800">{r.truckCount}</td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan="11" className="py-8 text-center text-slate-400">No Mines & Grade records found.</td>
+                        </tr>
+                      )}
+                    </tbody>
+                    {filteredRows.length > 0 && (
+                      <tfoot className="bg-slate-100/90 font-bold text-xs text-slate-900 border-t-2 border-slate-300 whitespace-nowrap">
+                        <tr>
+                          <td colSpan="6" className="py-3 px-4 text-right uppercase tracking-wider text-red-700">Total Summary:</td>
+                          <td className="py-3 px-4 text-right text-slate-900">{formatNumber(sumTot)} MT</td>
+                          <td className="py-3 px-4 text-right text-emerald-700">{formatNumber(sumDisp)} MT</td>
+                          <td className="py-3 px-4 text-right text-amber-600">{formatNumber(sumBal)} MT</td>
+                          <td></td>
+                          <td className="py-3 px-4 text-center text-slate-900">{sumTrks}</td>
+                        </tr>
+                      </tfoot>
+                    )}
+                  </table>
+                </div>
+              );
+            })()}
           </section>
         )}
       </div>
