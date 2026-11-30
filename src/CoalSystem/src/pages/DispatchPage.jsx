@@ -105,6 +105,7 @@ function DispatchPageContent() {
   const [selectedPartyLifterFilter, setSelectedPartyLifterFilter] = useState("");
   const [selectedTruckIds, setSelectedTruckIds] = useState(new Set());
   const [selectedCompanyFilter, setSelectedCompanyFilter] = useState("ALL");
+  const [selectedDOMasterDONoFilter, setSelectedDOMasterDONoFilter] = useState("ALL");
   const [mainSectionTab, setMainSectionTab] = useState("do-master"); // 'do-master' | 'party-order' | 'truck-dispatch'
   const [activeTab, setActiveTab] = useState("pending"); // 'pending' | 'history' for truck dispatch
 
@@ -2122,12 +2123,17 @@ function DispatchPageContent() {
     doc.save(`Main_Consolidated_Report_${getDOName(currentDO)}_${new Date().toISOString().slice(0, 10)}.pdf`);
   };
 
-  // Calculations for DO Stats (filtered by Company if selected, or total across DOs)
+  // Calculations for DO Stats (filtered by Company & DO No if selected, or total across DOs)
   const filteredDOs = useMemo(() => {
-    const list = store?.dos || [];
-    if (selectedCompanyFilter === "ALL") return list;
-    return list.filter((d) => (d?.co || "").trim() === selectedCompanyFilter);
-  }, [store?.dos, selectedCompanyFilter]);
+    let list = store?.dos || [];
+    if (selectedCompanyFilter !== "ALL") {
+      list = list.filter((d) => (d?.co || "").trim() === selectedCompanyFilter);
+    }
+    if (selectedDOMasterDONoFilter !== "ALL") {
+      list = list.filter((d) => String(d?.no || "").trim() === selectedDOMasterDONoFilter || String(d?.id) === selectedDOMasterDONoFilter);
+    }
+    return list;
+  }, [store?.dos, selectedCompanyFilter, selectedDOMasterDONoFilter]);
 
   const totalDOQty = useMemo(() => {
     return filteredDOs.reduce((acc, d) => acc + (parseFloat(d?.tot) || 0), 0);
@@ -2272,8 +2278,10 @@ function DispatchPageContent() {
                   <List className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 uppercase tracking-tight block truncate">Allotted Parties</span>
-                  <div className="text-[13px] sm:text-[14px] xl:text-[15px] font-bold text-slate-900 leading-tight whitespace-nowrap">
+                  <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 uppercase tracking-tight block leading-tight whitespace-normal" title="Allotted Transporters & Parties">
+                    Allotted Transporters & Parties
+                  </span>
+                  <div className="text-[13px] sm:text-[14px] xl:text-[15px] font-bold text-slate-900 leading-tight whitespace-nowrap mt-0.5">
                     {formatNumber(totalAllotted)} <span className="text-[10px] sm:text-[11px] font-semibold text-slate-400">MT</span>
                   </div>
                 </div>
@@ -2284,7 +2292,7 @@ function DispatchPageContent() {
                   <Hourglass className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 uppercase tracking-tight block truncate">Unallocated Bal</span>
+                  <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 uppercase tracking-tight block truncate">Unallotted Bal</span>
                   <div className={`text-[13px] sm:text-[14px] xl:text-[15px] font-bold leading-tight whitespace-nowrap ${totalUnallocated > 0 ? "text-amber-600" : "text-emerald-600"}`}>
                     {formatNumber(totalUnallocated)} <span className="text-[10px] sm:text-[11px] font-semibold text-slate-400">MT</span>
                   </div>
@@ -2361,7 +2369,7 @@ function DispatchPageContent() {
                   <Hourglass className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 uppercase tracking-tight block truncate">Unallocated DO</span>
+                  <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 uppercase tracking-tight block truncate">Unallotted DO</span>
                   <div className={`text-[13px] sm:text-[14px] xl:text-[15px] font-bold leading-tight whitespace-nowrap ${(currentDO?.tot || 0) - partiesTotalQty > 0 ? "text-amber-600" : "text-emerald-600"}`}>
                     {formatNumber((currentDO?.tot || 0) - partiesTotalQty)} <span className="text-[10px] sm:text-[11px] font-semibold text-slate-400">MT</span>
                   </div>
@@ -2583,30 +2591,63 @@ function DispatchPageContent() {
           </div>
 
           {/* Filter Bar Just Above DO Master Table - Professional Card Layout */}
-          <div className="flex items-center justify-between gap-3 bg-white border border-slate-200/90 p-3 sm:p-3.5 rounded-md shadow-xs">
-            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-              <span className="text-xs font-extrabold text-slate-700 tracking-wide uppercase">Party Filter:</span>
-              <div className="relative min-w-0">
-                <select
-                  value={selectedCompanyFilter}
-                  onChange={(e) => setSelectedCompanyFilter(e.target.value)}
-                  className="px-3.5 py-1.5 pr-8 rounded border border-slate-300/80 bg-slate-50/70 hover:bg-white text-xs font-bold text-slate-800 shadow-2xs focus:outline-none focus:ring-2 focus:ring-red-400/40 focus:border-red-500 cursor-pointer appearance-none transition-all truncate max-w-[180px] sm:max-w-xs"
-                >
-                  <option value="ALL">All Parties ({(store?.dos || []).length} DOs)</option>
-                  {uniqueCompanies.map((co) => (
-                    <option key={co} value={co}>
-                      {co} ({(store?.dos || []).filter((d) => (d.co || "").trim() === co).length} DOs)
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="flex items-center justify-between gap-3 bg-white border border-slate-200/90 p-3 sm:p-3.5 rounded-md shadow-xs flex-wrap">
+            <div className="flex items-center gap-2 sm:gap-3 flex-wrap min-w-0">
+              {/* Party Filter */}
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-xs font-extrabold text-slate-700 tracking-wide uppercase shrink-0">Party Filter:</span>
+                <div className="relative min-w-0">
+                  <select
+                    value={selectedCompanyFilter}
+                    onChange={(e) => {
+                      setSelectedCompanyFilter(e.target.value);
+                      setSelectedDOMasterDONoFilter("ALL");
+                    }}
+                    className="px-3.5 py-1.5 pr-8 rounded border border-slate-300/80 bg-slate-50/70 hover:bg-white text-xs font-bold text-slate-800 shadow-2xs focus:outline-none focus:ring-2 focus:ring-red-400/40 focus:border-red-500 cursor-pointer appearance-none transition-all truncate max-w-[180px] sm:max-w-xs"
+                  >
+                    <option value="ALL">All Parties ({(store?.dos || []).length} DOs)</option>
+                    {uniqueCompanies.map((co) => (
+                      <option key={co} value={co}>
+                        {co} ({(store?.dos || []).filter((d) => (d.co || "").trim() === co).length} DOs)
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
+              </div>
+
+              {/* DO No. Filter */}
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-xs font-extrabold text-slate-700 tracking-wide uppercase shrink-0">DO No:</span>
+                <div className="relative min-w-0">
+                  <select
+                    value={selectedDOMasterDONoFilter}
+                    onChange={(e) => setSelectedDOMasterDONoFilter(e.target.value)}
+                    className="px-3.5 py-1.5 pr-8 rounded border border-slate-300/80 bg-slate-50/70 hover:bg-white text-xs font-bold text-slate-800 shadow-2xs focus:outline-none focus:ring-2 focus:ring-red-400/40 focus:border-red-500 cursor-pointer appearance-none transition-all truncate max-w-[180px] sm:max-w-xs"
+                  >
+                    <option value="ALL">All DO Numbers</option>
+                    {(() => {
+                      const candidateDOs = selectedCompanyFilter === "ALL"
+                        ? (store?.dos || [])
+                        : (store?.dos || []).filter((d) => (d.co || "").trim() === selectedCompanyFilter);
+
+                      return candidateDOs.map((d) => (
+                        <option key={d.id} value={d.no || String(d.id)}>
+                          {getDOName(d)} {d.mines ? `(${d.mines})` : ""}
+                        </option>
+                      ));
+                    })()}
+                  </select>
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
               </div>
             </div>
 
-            <div className="text-xs text-slate-500 font-semibold whitespace-nowrap flex items-center gap-1.5 shrink-0">
+            <div className="text-xs text-slate-500 font-semibold whitespace-nowrap flex items-center gap-1.5 shrink-0 ml-auto">
               <span className="hidden sm:inline">Active Scope:</span>
               <span className="font-extrabold text-slate-800 bg-slate-100 border border-slate-200/80 px-2.5 py-1 rounded text-xs truncate max-w-[140px] sm:max-w-none shadow-2xs">
                 {selectedCompanyFilter === "ALL" ? "All Parties" : selectedCompanyFilter}
+                {selectedDOMasterDONoFilter !== "ALL" ? ` • DO: ${selectedDOMasterDONoFilter}` : ""}
               </span>
             </div>
           </div>
@@ -3473,13 +3514,13 @@ function DispatchPageContent() {
                   <th className="py-3.5 px-4 whitespace-nowrap">Date</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">DO Party Name</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">DO No.</th>
-                  <th className="py-3.5 px-4 whitespace-nowrap">Lifter Party Name</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">Receiver Party Name</th>
                   <th className="py-3.5 px-4 text-center whitespace-nowrap">Expiry Status</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">Truck No.</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">Transporter / Lifter Name</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">TP No.</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">Route (From - To)</th>
-                  <th className="py-3.5 px-4 text-right whitespace-nowrap">Freight (₹)</th>
+                  <th className="py-3.5 px-4 text-right whitespace-nowrap">Freight Rate (₹)</th>
                   <th className="py-3.5 px-4 text-right whitespace-nowrap">Net Wt (MT)</th>
                   <th className="py-3.5 px-4 text-center w-16 whitespace-nowrap">View</th>
                   <th className="py-3.5 px-4 text-right w-44 whitespace-nowrap">Actions</th>
@@ -3706,7 +3747,7 @@ function DispatchPageContent() {
                         </span>
                       </div>
                       <div className="bg-slate-50 p-2 rounded-xl border border-slate-100">
-                        <span className="text-[10px] text-slate-400 font-medium block">FREIGHT</span>
+                        <span className="text-[10px] text-slate-400 font-medium block">FREIGHT RATE</span>
                         <span className="text-emerald-700 font-bold text-[11px] truncate block">
                           {t.freight ? `₹${formatNumber(t.freight)}/MT` : "-"}
                         </span>
@@ -4161,7 +4202,7 @@ function DispatchPageContent() {
                               <div className={`text-[10px] font-bold uppercase tracking-wider ${
                                 totalAllottedQty > doQtyTotal && doQtyTotal > 0 ? "text-red-700" : "text-amber-700"
                               }`}>
-                                Unallocated Balance Qty
+                                Unallotted Balance Qty
                               </div>
                               <div className="text-base font-extrabold mt-0.5">
                                 {formatNumber(remainingBalance)} <span className="text-xs font-semibold">MT</span>
@@ -5899,7 +5940,7 @@ function DispatchPageContent() {
                           <span className="font-bold text-slate-800">{getDOName(truckDO)}</span>
                         </div>
                         <div className="p-2.5 bg-slate-50/60 rounded-lg border border-slate-100">
-                          <span className="text-[10px] font-semibold text-slate-400 uppercase block">Lifter Party Name</span>
+                          <span className="text-[10px] font-semibold text-slate-400 uppercase block">Receiver Party Name</span>
                           <span className="font-bold text-slate-900">{party?.name || "-"}</span>
                         </div>
                         <div className="p-2.5 bg-slate-50/60 rounded-lg border border-slate-100">
