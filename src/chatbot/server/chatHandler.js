@@ -57,7 +57,11 @@ const sendJson = (res, status, body) => {
 
 const clip = (v, n) => String(v ?? '').slice(0, n);
 // one line, no control characters
-const plain = (v, n) => clip(v, n).replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').trim();
+const plain = (v, n) =>
+  Array.from(clip(v, n), (ch) => {
+    const c = ch.charCodeAt(0);
+    return c < 32 || c === 127 || c === 0x2028 || c === 0x2029 ? ' ' : ch;
+  }).join('').replace(/ {2,}/g, ' ').trim();
 
 // only columns that are quantities or amounts get a total (never ids, rates, percentages or codes)
 const SUMMABLE = /(qty|quantity|amount|amt|total|_wt$|^wt$|weight|freight|expense|expenses|cost|count|balance|pending|dispatched|received|paid|credit|debit|diesel)/i;
