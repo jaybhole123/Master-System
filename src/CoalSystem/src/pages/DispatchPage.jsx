@@ -146,10 +146,15 @@ function DispatchPageContent() {
   // Form Fields State
   const [formData, setFormData] = useState({});
   const [isPartyDropdownOpen, setIsPartyDropdownOpen] = useState(false);
+  const [isDONoDropdownOpen, setIsDONoDropdownOpen] = useState(false);
   const [isMinesDropdownOpen, setIsMinesDropdownOpen] = useState(false);
+  const [isGradeDropdownOpen, setIsGradeDropdownOpen] = useState(false);
   const [isLifterDropdownOpen, setIsLifterDropdownOpen] = useState(false);
   const [isTruckNoDropdownOpen, setIsTruckNoDropdownOpen] = useState(false);
   const [isDriverDropdownOpen, setIsDriverDropdownOpen] = useState(false);
+  const [dbMinesList, setDbMinesList] = useState([]);
+  const [dbReceiverParties, setDbReceiverParties] = useState([]);
+  const [dbTruckEntries, setDbTruckEntries] = useState([]);
   const [isLoadingDOs, setIsLoadingDOs] = useState(false);
 
   // LocalStorage initialization & Sync
@@ -175,6 +180,9 @@ function DispatchPageContent() {
       if (doError) {
         console.warn("Could not fetch from dispatch_do_master table, falling back to local storage:", doError.message);
         return;
+      } else if (doData && doData.length > 0) {
+        const fetchedMines = doData.map((d) => (d.mines || "").trim()).filter(Boolean);
+        setDbMinesList([...new Set(fetchedMines)]);
       }
 
       // Fetch DO Allotments
@@ -185,6 +193,9 @@ function DispatchPageContent() {
 
       if (allotError) {
         console.warn("Could not fetch from dispatch_do_allotment table:", allotError.message);
+      } else if (allotData && allotData.length > 0) {
+        const allotParties = allotData.map((a) => (a.receiver_party_name || "").trim()).filter(Boolean);
+        setDbReceiverParties([...new Set(allotParties)]);
       }
 
       // Fetch Truck Entries
@@ -195,36 +206,40 @@ function DispatchPageContent() {
 
       if (truckError) {
         console.warn("Could not fetch from dispatch_truck_entries table:", truckError.message);
+      } else if (truckData && truckData.length > 0) {
+        setDbTruckEntries(truckData);
       }
 
-      if (doData && doData.length > 0) {
+      if ((doData && doData.length > 0) || (truckData && truckData.length > 0) || (allotData && allotData.length > 0)) {
         setStore((prev) => {
-          const mergedDOs = doData.map((d) => {
-            // Find DB allotments for this DO
-            const dbParties = (allotData || [])
-              .filter((a) => String(a.do_id) === String(d.id))
-              .map((a) => ({
-                id: a.id,
-                name: a.receiver_party_name || "",
-                qty: parseFloat(a.order_qty) || 0
-              }));
+          const mergedDOs = (doData && doData.length > 0)
+            ? doData.map((d) => {
+                // Find DB allotments for this DO
+                const dbParties = (allotData || [])
+                  .filter((a) => String(a.do_id) === String(d.id))
+                  .map((a) => ({
+                    id: a.id,
+                    name: a.receiver_party_name || "",
+                    qty: parseFloat(a.order_qty) || 0
+                  }));
 
-            const existingLocalDO = (prev.dos || []).find(
-              (ld) => ld.id === d.id || (ld.no && d.do_no && ld.no.trim() === d.do_no.trim())
-            );
+                const existingLocalDO = (prev.dos || []).find(
+                  (ld) => ld.id === d.id || (ld.no && d.do_no && ld.no.trim() === d.do_no.trim())
+                );
 
-            return {
-              id: d.id,
-              co: d.do_party_name || "",
-              no: d.do_no || "",
-              mines: d.mines || "",
-              grade: d.grade || "",
-              tot: parseFloat(d.total_do_qty) || 0,
-              vf: d.valid_from || "",
-              vt: d.valid_to || "",
-              parties: dbParties.length > 0 ? dbParties : (existingLocalDO?.parties || [])
-            };
-          });
+                return {
+                  id: d.id,
+                  co: d.do_party_name || "",
+                  no: d.do_no || "",
+                  mines: d.mines || "",
+                  grade: d.grade || "",
+                  tot: parseFloat(d.total_do_qty) || 0,
+                  vf: d.valid_from || "",
+                  vt: d.valid_to || "",
+                  parties: dbParties.length > 0 ? dbParties : (existingLocalDO?.parties || [])
+                };
+              })
+            : prev.dos;
 
           // Map DB trucks
           const mergedTrucks = (truckData && truckData.length > 0)
@@ -344,9 +359,30 @@ function DispatchPageContent() {
   };
 
   const uniqueCompanies = useMemo(() => {
-    // Strictly only from do_master table
+    // Collect from do_master, do_allotment, and truck_entries
     const listFromDos = (store?.dos || []).map((d) => (d?.co || "").trim()).filter(Boolean);
     return [...new Set(listFromDos)];
+  }, [store?.dos]);
+
+  const uniqueDONumbers = useMemo(() => {
+    // Collect from do_master
+    const list = (store?.dos || []).map((d) => (d?.no || "").trim()).filter(Boolean);
+    return [...new Set(list)];
+  }, [store?.dos]);
+
+  const uniqueMinesList = useMemo(() => {
+    // Strictly only from dispatch_do_master mines column
+    if (dbMinesList && dbMinesList.length > 0) {
+      return [...new Set(dbMinesList.map((m) => String(m).trim()).filter(Boolean))];
+    }
+    const fromDos = (store?.dos || []).map((d) => (d?.mines || "").trim()).filter(Boolean);
+    return [...new Set(fromDos)];
+  }, [dbMinesList, store?.dos]);
+
+  const uniqueGradesList = useMemo(() => {
+    // Collect grades from do_master
+    const fromDos = (store?.dos || []).map((d) => (d?.grade || "").trim()).filter(Boolean);
+    return [...new Set(fromDos)];
   }, [store?.dos]);
 
   // DO reference items for party auto-fetch strictly from do_master table
@@ -359,6 +395,7 @@ function DispatchPageContent() {
           co: coName,
           no: d.no || "",
           mines: d.mines || "",
+          grade: d.grade || "",
           tot: parseFloat(d.tot) || 0,
           vf: d.vf || "",
           vt: d.vt || ""
@@ -369,41 +406,70 @@ function DispatchPageContent() {
   }, [store?.dos]);
 
   const uniquePartyNames = useMemo(() => {
+    // Strictly only from dispatch_do_allotment receiver_party_name
+    if (dbReceiverParties && dbReceiverParties.length > 0) {
+      return [...new Set(dbReceiverParties.map((p) => String(p).trim()).filter(Boolean))];
+    }
+    // Fallback to store parties only if DB not loaded yet
     const arr = [];
     (store?.dos || []).forEach((d) => {
       (d?.parties || []).forEach((p) => {
         if (p?.name) arr.push(String(p.name).trim());
       });
     });
-    return [...new Set(arr)];
-  }, [store?.dos]);
+    return [...new Set(arr.filter(Boolean))];
+  }, [dbReceiverParties, store?.dos]);
 
   const uniqueTruckNumbers = useMemo(() => {
+    if (dbTruckEntries && dbTruckEntries.length > 0) {
+      return [...new Set(dbTruckEntries.map((t) => (t?.truck_no || "").trim()).filter(Boolean))];
+    }
     return [...new Set((store?.trucks || []).map((t) => (t?.no || "").trim()).filter(Boolean))];
-  }, [store?.trucks]);
+  }, [dbTruckEntries, store?.trucks]);
 
   const uniqueDriverNames = useMemo(() => {
+    if (dbTruckEntries && dbTruckEntries.length > 0) {
+      return [...new Set(dbTruckEntries.map((t) => (t?.transporter_name || "").trim()).filter(Boolean))];
+    }
     return [...new Set((store?.trucks || []).map((t) => (t?.driver || "").trim()).filter(Boolean))];
-  }, [store?.trucks]);
+  }, [dbTruckEntries, store?.trucks]);
 
   const uniqueTpNumbers = useMemo(() => {
+    if (dbTruckEntries && dbTruckEntries.length > 0) {
+      return [...new Set(dbTruckEntries.map((t) => (t?.tp_no || "").trim()).filter(Boolean))];
+    }
     return [...new Set((store?.trucks || []).map((t) => (t?.tp || "").trim()).filter(Boolean))];
-  }, [store?.trucks]);
+  }, [dbTruckEntries, store?.trucks]);
 
   const uniqueFromLocations = useMemo(() => {
+    if (dbTruckEntries && dbTruckEntries.length > 0) {
+      return [...new Set(dbTruckEntries.map((t) => (t?.route_from || "").trim()).filter(Boolean))];
+    }
     const listFromTrucks = (store?.trucks || []).map((t) => (t?.fromLoc || "").trim()).filter(Boolean);
-    const listFromMines = (store?.dos || []).map((d) => (d?.mines || "").trim()).filter(Boolean);
-    return [...new Set([...listFromTrucks, ...listFromMines])];
-  }, [store?.trucks, store?.dos]);
+    return [...new Set(listFromTrucks)];
+  }, [dbTruckEntries, store?.trucks]);
 
   const uniqueToLocations = useMemo(() => {
+    if (dbTruckEntries && dbTruckEntries.length > 0) {
+      return [...new Set(dbTruckEntries.map((t) => (t?.route_to || "").trim()).filter(Boolean))];
+    }
     const listFromTrucks = (store?.trucks || []).map((t) => (t?.toLoc || "").trim()).filter(Boolean);
     return [...new Set(listFromTrucks)];
-  }, [store?.trucks]);
+  }, [dbTruckEntries, store?.trucks]);
 
   const uniqueFreights = useMemo(() => {
+    if (dbTruckEntries && dbTruckEntries.length > 0) {
+      return [...new Set(dbTruckEntries.map((t) => String(t?.freight_rate || "")).filter((f) => f && f !== "0" && f !== "0.00"))];
+    }
     return [...new Set((store?.trucks || []).map((t) => String(t?.freight || "")).filter((f) => f && f !== "0" && f !== "0.00"))];
-  }, [store?.trucks]);
+  }, [dbTruckEntries, store?.trucks]);
+
+  const uniqueNetWeights = useMemo(() => {
+    if (dbTruckEntries && dbTruckEntries.length > 0) {
+      return [...new Set(dbTruckEntries.map((t) => String(t?.net_wt || "")).filter((w) => w && w !== "0" && w !== "0.00"))];
+    }
+    return [...new Set((store?.trucks || []).map((t) => String(t?.qty || "")).filter((w) => w && w !== "0" && w !== "0.00"))];
+  }, [dbTruckEntries, store?.trucks]);
 
   // Filtered Trucks list
   const visibleTrucks = useMemo(() => {
@@ -453,7 +519,9 @@ function DispatchPageContent() {
     setModalConfig({ isOpen: false, title: "", type: "", data: null, error: "" });
     setFormData({});
     setIsPartyDropdownOpen(false);
+    setIsDONoDropdownOpen(false);
     setIsMinesDropdownOpen(false);
+    setIsGradeDropdownOpen(false);
     setIsLifterDropdownOpen(false);
     setIsTruckNoDropdownOpen(false);
     setIsDriverDropdownOpen(false);
@@ -678,6 +746,7 @@ function DispatchPageContent() {
         act: newRecordId
       }));
     }
+    fetchDOMasterFromDB();
     closeModal();
   };
 
@@ -2005,9 +2074,9 @@ function DispatchPageContent() {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(11);
     doc.setTextColor(143, 0, 9);
-    doc.text(selectedParty ? "1. Lifter Party Order Details" : "1. DO Allotment Details (Lifter Parties)", 12, 60);
+    doc.text(selectedParty ? "1. Receiver Party Order Details" : "1. DO Allotment Details (Receiver Parties)", 12, 60);
 
-    const partyHeaders = ["#", "Lifter Party", "Order Qty (MT)", "Dispatched (MT)", "Balance (MT)", "Trucks", "Progress"];
+    const partyHeaders = ["#", "Receiver Party", "Order Qty (MT)", "Dispatched (MT)", "Balance (MT)", "Trucks", "Progress"];
     const partyList = selectedParty
       ? [selectedParty]
       : (currentDO?.parties || []);
@@ -2043,7 +2112,7 @@ function DispatchPageContent() {
       doc.text("2. Truck Wise Dispatch List", 12, nextY);
     }
 
-    const truckHeaders = ["#", "Date", "Lifter Party", "Truck No.", "Driver Name", "TP No.", "Net Wt (MT)", "Status"];
+    const truckHeaders = ["#", "Date", "Receiver Party", "Truck No.", "Transporter Name / Lifter", "TP No.", "Net Wt (MT)", "Status"];
     const truckBody = activeTrucks.map((t, idx) => {
       const party = (currentDO?.parties || []).find((p) => p.id === t.pid);
       return [
@@ -3718,13 +3787,23 @@ function DispatchPageContent() {
               : "max-w-2xl"
           } max-h-[92vh] shadow-2xl border border-slate-200/80 flex flex-col transition-all animate-scaleUp overflow-hidden`}>
             {/* Modal Header */}
-            <div className="px-6 py-4 bg-gradient-to-r from-[#700007] via-[#b91c1c] to-[#dc2626] text-white flex items-center justify-between shrink-0 shadow-sm border-b border-white/10">
+            <div className={`px-6 py-4 ${
+              modalConfig.type === "confirm"
+                ? "bg-gradient-to-r from-red-700 via-rose-700 to-red-600"
+                : "bg-gradient-to-r from-[#700007] via-[#b91c1c] to-[#dc2626]"
+            } text-white flex items-center justify-between shrink-0 shadow-sm border-b border-white/10`}>
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center backdrop-blur-md shadow-inner border border-white/20">
-                  <Package className="w-5 h-5 text-white" />
+                  {modalConfig.type === "confirm" ? (
+                    <Trash2 className="w-5 h-5 text-white" />
+                  ) : (
+                    <Package className="w-5 h-5 text-white" />
+                  )}
                 </div>
                 <div>
-                  <div className="text-[10px] uppercase font-bold tracking-widest text-red-150 text-white/80">Dispatch Module</div>
+                  <div className="text-[10px] uppercase font-bold tracking-widest text-red-150 text-white/80">
+                    {modalConfig.type === "confirm" ? "Warning" : "Dispatch Module"}
+                  </div>
                   <h3 className="font-extrabold text-base tracking-tight leading-snug">{modalConfig.title}</h3>
                 </div>
               </div>
@@ -3737,7 +3816,9 @@ function DispatchPageContent() {
             </div>
 
             {/* Modal Content */}
-            <div className="p-6 overflow-y-auto space-y-5 text-xs bg-slate-50/50 min-h-[300px] pb-32">
+            <div className={`overflow-y-auto space-y-5 text-xs bg-slate-50/50 ${
+              modalConfig.type === "confirm" ? "p-6" : "p-6 min-h-[300px] pb-32"
+            }`}>
               {/* DO Form */}
               {modalConfig.type === "doForm" && (
                 <div className="space-y-4">
@@ -3787,9 +3868,16 @@ function DispatchPageContent() {
                                     <div
                                       key={c}
                                       onClick={() => {
+                                        const ref = partyDORefs.get(c.toLowerCase());
                                         setFormData((prev) => ({
                                           ...prev,
-                                          co: c
+                                          co: c,
+                                          no: prev.no || ref?.no || "",
+                                          mines: prev.mines || ref?.mines || "",
+                                          grade: prev.grade || ref?.grade || "",
+                                          tot: prev.tot || (ref?.tot ? String(ref.tot) : ""),
+                                          vf: prev.vf || ref?.vf || "",
+                                          vt: prev.vt || ref?.vt || ""
                                         }));
                                         setIsPartyDropdownOpen(false);
                                       }}
@@ -3807,18 +3895,71 @@ function DispatchPageContent() {
                         )}
                       </div>
 
-                      <div>
+                      {/* DO No Searchable Combobox */}
+                      <div className="relative">
                         <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center justify-between mb-1.5">
                           <span>DO No.</span>
                           <span className="text-red-500 font-bold">*</span>
                         </label>
-                        <input
-                          type="text"
-                          value={formData.no || ""}
-                          onChange={(e) => setFormData({ ...formData, no: e.target.value })}
-                          placeholder="e.g. DO-12345"
-                          className="w-full px-3.5 py-2.5 border border-slate-200 rounded-lg bg-white hover:border-slate-300 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 text-xs font-bold text-slate-900 transition-all shadow-xs"
-                        />
+                        <div className="relative">
+                          <input
+                            type="text"
+                            value={formData.no || ""}
+                            onChange={(e) => {
+                              setFormData({ ...formData, no: e.target.value });
+                              setIsDONoDropdownOpen(true);
+                            }}
+                            onFocus={() => setIsDONoDropdownOpen(true)}
+                            placeholder="e.g. DO-12345"
+                            className="w-full px-3.5 py-2.5 pr-8 border border-slate-200 rounded-lg bg-white hover:border-slate-300 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 text-xs font-bold text-slate-900 transition-all shadow-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setIsDONoDropdownOpen((prev) => !prev)}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+                          >
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        {/* Custom Clean Dropdown Popup for DO No */}
+                        {isDONoDropdownOpen && (
+                          <>
+                            <div className="fixed inset-0 z-20" onClick={() => setIsDONoDropdownOpen(false)} />
+                            <div className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-white border border-slate-200 rounded-xl shadow-xl max-h-48 overflow-y-auto divide-y divide-slate-50 py-1">
+                              {uniqueDONumbers.filter((n) => !formData.no || n.toLowerCase().includes((formData.no || "").toLowerCase())).length > 0 ? (
+                                uniqueDONumbers
+                                  .filter((n) => !formData.no || n.toLowerCase().includes((formData.no || "").toLowerCase()))
+                                  .map((n) => (
+                                    <div
+                                      key={n}
+                                      onClick={() => {
+                                        // Auto-fill existing DO details if found
+                                        const matchedDO = (store?.dos || []).find((d) => (d.no || "").trim().toLowerCase() === n.toLowerCase());
+                                        setFormData((prev) => ({
+                                          ...prev,
+                                          no: n,
+                                          co: matchedDO?.co || prev.co,
+                                          mines: matchedDO?.mines || prev.mines,
+                                          grade: matchedDO?.grade || prev.grade,
+                                          tot: matchedDO?.tot || prev.tot,
+                                          vf: matchedDO?.vf || prev.vf,
+                                          vt: matchedDO?.vt || prev.vt
+                                        }));
+                                        setIsDONoDropdownOpen(false);
+                                      }}
+                                      className="px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-red-50 hover:text-red-600 cursor-pointer flex items-center justify-between transition-colors"
+                                    >
+                                      <span>{n}</span>
+                                      {formData.no === n && <Check className="w-3.5 h-3.5 text-red-600" />}
+                                    </div>
+                                  ))
+                              ) : (
+                                <div className="px-3 py-2 text-xs text-slate-400 italic">Type any DO number to save.</div>
+                              )}
+                            </div>
+                          </>
+                        )}
                       </div>
 
                       {/* Mines Searchable Combobox */}
@@ -3845,14 +3986,13 @@ function DispatchPageContent() {
                           </button>
                         </div>
 
-                        {/* Custom Clean Dropdown Popup */}
+                        {/* Custom Clean Dropdown Popup for Mines */}
                         {isMinesDropdownOpen && (
                           <>
                             <div className="fixed inset-0 z-20" onClick={() => setIsMinesDropdownOpen(false)} />
                             <div className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-white border border-slate-200 rounded-xl shadow-xl max-h-48 overflow-y-auto divide-y divide-slate-50 py-1">
-                              {Array.from(new Set((store?.dos || []).map((d) => (d.mines || "").trim()).filter(Boolean)))
-                                .filter((m) => !formData.mines || m.toLowerCase().includes((formData.mines || "").toLowerCase())).length > 0 ? (
-                                Array.from(new Set((store?.dos || []).map((d) => (d.mines || "").trim()).filter(Boolean)))
+                              {uniqueMinesList.filter((m) => !formData.mines || m.toLowerCase().includes((formData.mines || "").toLowerCase())).length > 0 ? (
+                                uniqueMinesList
                                   .filter((m) => !formData.mines || m.toLowerCase().includes((formData.mines || "").toLowerCase()))
                                   .map((m) => (
                                     <div
@@ -3875,16 +4015,57 @@ function DispatchPageContent() {
                         )}
                       </div>
 
-                      {/* Grade Field */}
-                      <div>
+                      {/* Grade Searchable Combobox */}
+                      <div className="relative">
                         <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block mb-1.5">Grade</label>
-                        <input
-                          type="text"
-                          value={formData.grade || ""}
-                          onChange={(e) => setFormData({ ...formData, grade: e.target.value.toUpperCase() })}
-                          placeholder="e.g. G-11, G-12, ROM"
-                          className="w-full px-3.5 py-2.5 border border-slate-200 rounded-lg bg-white hover:border-slate-300 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 text-xs font-bold text-slate-900 transition-all shadow-xs uppercase"
-                        />
+                        <div className="relative">
+                          <input
+                            type="text"
+                            value={formData.grade || ""}
+                            onChange={(e) => {
+                              setFormData({ ...formData, grade: e.target.value.toUpperCase() });
+                              setIsGradeDropdownOpen(true);
+                            }}
+                            onFocus={() => setIsGradeDropdownOpen(true)}
+                            placeholder="e.g. G-11, G-12, ROM"
+                            className="w-full px-3.5 py-2.5 pr-8 border border-slate-200 rounded-lg bg-white hover:border-slate-300 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 text-xs font-bold text-slate-900 transition-all shadow-xs uppercase"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setIsGradeDropdownOpen((prev) => !prev)}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+                          >
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        {/* Custom Clean Dropdown Popup for Grade */}
+                        {isGradeDropdownOpen && (
+                          <>
+                            <div className="fixed inset-0 z-20" onClick={() => setIsGradeDropdownOpen(false)} />
+                            <div className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-white border border-slate-200 rounded-xl shadow-xl max-h-48 overflow-y-auto divide-y divide-slate-50 py-1">
+                              {uniqueGradesList.filter((g) => !formData.grade || g.toLowerCase().includes((formData.grade || "").toLowerCase())).length > 0 ? (
+                                uniqueGradesList
+                                  .filter((g) => !formData.grade || g.toLowerCase().includes((formData.grade || "").toLowerCase()))
+                                  .map((g) => (
+                                    <div
+                                      key={g}
+                                      onClick={() => {
+                                        setFormData((prev) => ({ ...prev, grade: g }));
+                                        setIsGradeDropdownOpen(false);
+                                      }}
+                                      className="px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-red-50 hover:text-red-600 cursor-pointer flex items-center justify-between transition-colors"
+                                    >
+                                      <span>{g}</span>
+                                      {formData.grade === g && <Check className="w-3.5 h-3.5 text-red-600" />}
+                                    </div>
+                                  ))
+                              ) : (
+                                <div className="px-3 py-2 text-xs text-slate-400 italic">Type any Grade (e.g. G-11, G-12, ROM) to save.</div>
+                              )}
+                            </div>
+                          </>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -4071,26 +4252,29 @@ function DispatchPageContent() {
                                     value={row.partyName || ""}
                                     onChange={(e) => {
                                       const updated = [...(formData.lifterRows || [])];
-                                      updated[idx] = { ...updated[idx], partyName: e.target.value };
+                                      updated[idx] = { ...updated[idx], partyName: e.target.value, isDropdownOpen: true };
+                                      setFormData({ ...formData, lifterRows: updated });
+                                    }}
+                                    onFocus={() => {
+                                      const updated = [...(formData.lifterRows || [])];
+                                      updated[idx] = { ...updated[idx], isDropdownOpen: true };
                                       setFormData({ ...formData, lifterRows: updated });
                                     }}
                                     placeholder="Type or select Receiver Party..."
                                     className="w-full px-3 py-2 pr-7 border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-red-500 text-xs font-semibold text-slate-800 shadow-xs"
                                   />
-                                  {uniquePartyNames.length > 0 && (
-                                    <button
-                                      type="button"
-                                      tabIndex={-1}
-                                      onClick={() => {
-                                        const updated = [...(formData.lifterRows || [])];
-                                        updated[idx] = { ...updated[idx], isDropdownOpen: !updated[idx].isDropdownOpen };
-                                        setFormData({ ...formData, lifterRows: updated });
-                                      }}
-                                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
-                                    >
-                                      <ChevronDown className="w-3.5 h-3.5" />
-                                    </button>
-                                  )}
+                                  <button
+                                    type="button"
+                                    tabIndex={-1}
+                                    onClick={() => {
+                                      const updated = [...(formData.lifterRows || [])];
+                                      updated[idx] = { ...updated[idx], isDropdownOpen: !updated[idx].isDropdownOpen };
+                                      setFormData({ ...formData, lifterRows: updated });
+                                    }}
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
+                                  >
+                                    <ChevronDown className="w-3.5 h-3.5" />
+                                  </button>
                                 </div>
 
                                 {row.isDropdownOpen && (
@@ -4103,23 +4287,28 @@ function DispatchPageContent() {
                                         setFormData({ ...formData, lifterRows: updated });
                                       }}
                                     />
-                                    <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-slate-200 rounded-lg shadow-lg max-h-40 overflow-y-auto divide-y divide-slate-50 py-1">
+                                    <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-slate-200 rounded-lg shadow-xl max-h-48 overflow-y-auto divide-y divide-slate-50 py-1">
                                       {uniquePartyNames
-                                        .filter((pn) => !row.partyName || pn.toLowerCase().includes((row.partyName || "").toLowerCase()))
-                                        .map((pn) => (
-                                          <div
-                                            key={pn}
-                                            onClick={() => {
-                                              const updated = [...(formData.lifterRows || [])];
-                                              updated[idx] = { ...updated[idx], partyName: pn, isDropdownOpen: false };
-                                              setFormData({ ...formData, lifterRows: updated });
-                                            }}
-                                            className="px-3 py-1.5 text-xs text-slate-800 hover:bg-red-50 hover:text-red-600 cursor-pointer flex items-center justify-between"
-                                          >
-                                            <span>{pn}</span>
-                                            {row.partyName === pn && <Check className="w-3 h-3 text-red-600" />}
-                                          </div>
-                                        ))}
+                                        .filter((pn) => !row.partyName || pn.toLowerCase().includes((row.partyName || "").toLowerCase())).length > 0 ? (
+                                        uniquePartyNames
+                                          .filter((pn) => !row.partyName || pn.toLowerCase().includes((row.partyName || "").toLowerCase()))
+                                          .map((pn) => (
+                                            <div
+                                              key={pn}
+                                              onClick={() => {
+                                                const updated = [...(formData.lifterRows || [])];
+                                                updated[idx] = { ...updated[idx], partyName: pn, isDropdownOpen: false };
+                                                setFormData({ ...formData, lifterRows: updated });
+                                              }}
+                                              className="px-3 py-1.5 text-xs text-slate-800 hover:bg-red-50 hover:text-red-600 cursor-pointer flex items-center justify-between transition-colors"
+                                            >
+                                              <span>{pn}</span>
+                                              {row.partyName === pn && <Check className="w-3 h-3 text-red-600" />}
+                                            </div>
+                                          ))
+                                      ) : (
+                                        <div className="px-3 py-2 text-xs text-slate-400 italic">No existing matches. Type to add new.</div>
+                                      )}
                                     </div>
                                   </>
                                 )}
@@ -4326,13 +4515,80 @@ function DispatchPageContent() {
                 const available = (selectedDO?.tot || 0) - allotted + (modalConfig.data?.id ? (selectedDO?.parties?.find(p => p.id === modalConfig.data.id)?.qty || 0) : 0);
                 const balance = (selectedDO?.tot || 0) - getDODispatched(selectedDO);
 
+                // Party-specific live stats in edit mode
+                const partyId = modalConfig.data?.id;
+                const existingParty = partyId ? selectedDO?.parties?.find((p) => p.id === partyId) : null;
+                const partyDisp = partyId ? getPartyDispatched(partyId) : 0;
+                const currentOrderQty = parseFloat(formData.qty) || (existingParty ? (parseFloat(existingParty.qty) || 0) : 0);
+                const partyBal = Math.max(0, currentOrderQty - partyDisp);
+                const progressPct = currentOrderQty > 0 ? Math.min(100, (partyDisp / currentOrderQty) * 100) : 0;
+                const partyTruckCount = partyId ? (store?.trucks || []).filter((t) => t.pid === partyId).length : 0;
+                const expiry = getExpiryDetails(selectedDO?.vt, selectedDO?.vf);
+
                 return (
                   <div className="space-y-4">
-                    {/* DO Source Selection */}
+                    {/* DO Reference & Overview Banner */}
+                    <div className="bg-gradient-to-r from-white via-slate-50/70 to-red-50/30 p-4 rounded-xl border border-slate-200/90 shadow-2xs relative overflow-hidden">
+                      <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-gradient-to-b from-red-600 to-rose-700" />
+                      <div className="flex flex-wrap items-center justify-between gap-3 pl-1">
+                        <div>
+                          <div className="text-[10px] font-extrabold uppercase tracking-widest text-slate-400">DO Reference & Parameters</div>
+                          <h4 className="text-base font-black text-slate-900 tracking-tight mt-0.5">
+                            {selectedDO?.co || "N/A"} <span className="text-slate-400 font-normal">| DO: {getDOName(selectedDO)}</span>
+                          </h4>
+                        </div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-xs font-bold text-slate-700">
+                            Mines: <b className="text-slate-900">{selectedDO?.mines || "-"}</b>
+                          </span>
+                          <span className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-xs font-bold text-slate-700">
+                            Grade: <b className="text-slate-900">{selectedDO?.grade || "-"}</b>
+                          </span>
+                          <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase ${expiry.badgeClass}`}>
+                            {expiry.text}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Stock & Party Performance Metrics Card */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="bg-blue-50/80 border border-blue-200/90 rounded-xl p-3 shadow-2xs">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 block">Order Qty</span>
+                        <div className="text-base font-extrabold text-blue-950 mt-0.5">
+                          {formatNumber(currentOrderQty)} <span className="text-xs font-semibold text-blue-800">MT</span>
+                        </div>
+                      </div>
+
+                      <div className="bg-emerald-50/80 border border-emerald-200/90 rounded-xl p-3 shadow-2xs">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 block">Dispatched</span>
+                        <div className="text-base font-extrabold text-emerald-950 mt-0.5">
+                          {formatNumber(partyDisp)} <span className="text-xs font-semibold text-emerald-800">MT</span>
+                        </div>
+                      </div>
+
+                      <div className="bg-amber-50/80 border border-amber-200/90 rounded-xl p-3 shadow-2xs">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 block">Balance</span>
+                        <div className="text-base font-extrabold text-amber-950 mt-0.5">
+                          {formatNumber(partyBal)} <span className="text-xs font-semibold text-amber-800">MT</span>
+                        </div>
+                      </div>
+
+                      <div className="bg-purple-50/80 border border-purple-200/90 rounded-xl p-3 shadow-2xs flex items-center justify-between">
+                        <div>
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 block">Progress & Trucks</span>
+                          <div className="text-base font-extrabold text-purple-950 mt-0.5">
+                            {Math.round(progressPct)}% <span className="text-[11px] font-semibold text-purple-700">({partyTruckCount} Trk)</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* DO Selection Section */}
                     <div className="bg-white p-4.5 rounded-xl border border-slate-200/80 shadow-xs space-y-4">
                       <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
                         <div className="w-2 h-2 rounded-full bg-red-600"></div>
-                        <span className="text-[11px] font-bold text-slate-800 uppercase tracking-wider">DO Reference & Company</span>
+                        <span className="text-[11px] font-bold text-slate-800 uppercase tracking-wider">DO Party & DO Number Selection</span>
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -4382,33 +4638,11 @@ function DispatchPageContent() {
                       </div>
                     </div>
 
-                    {/* Stock Overview Banner */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      <div className="bg-emerald-50/80 border border-emerald-200/90 rounded-xl p-3.5 flex items-center justify-between shadow-2xs">
-                        <div>
-                          <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-800">Available DO Qty</div>
-                          <div className="text-base font-extrabold text-emerald-900 mt-0.5">{formatNumber(available)} <span className="text-xs font-semibold">MT</span></div>
-                        </div>
-                        <div className="w-8 h-8 rounded-lg bg-emerald-100 flex items-center justify-center text-emerald-700">
-                          <Check className="w-4 h-4" />
-                        </div>
-                      </div>
-                      <div className="bg-amber-50/80 border border-amber-200/90 rounded-xl p-3.5 flex items-center justify-between shadow-2xs">
-                        <div>
-                          <div className="text-[10px] font-bold uppercase tracking-wider text-amber-800">DO Balance Qty</div>
-                          <div className="text-base font-extrabold text-amber-900 mt-0.5">{formatNumber(balance)} <span className="text-xs font-semibold">MT</span></div>
-                        </div>
-                        <div className="w-8 h-8 rounded-lg bg-amber-100 flex items-center justify-center text-amber-700">
-                          <Clock className="w-4 h-4" />
-                        </div>
-                      </div>
-                    </div>
-
                     {/* Receiver Party Details */}
                     <div className="bg-white p-4.5 rounded-xl border border-slate-200/80 shadow-xs space-y-4">
                       <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
                         <div className="w-2 h-2 rounded-full bg-blue-600"></div>
-                        <span className="text-[11px] font-bold text-slate-800 uppercase tracking-wider">Allotment Details</span>
+                        <span className="text-[11px] font-bold text-slate-800 uppercase tracking-wider">Receiver Party Allotment Details</span>
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -4443,7 +4677,7 @@ function DispatchPageContent() {
                           {isLifterDropdownOpen && (
                             <>
                               <div className="fixed inset-0 z-40" onClick={() => setIsLifterDropdownOpen(false)} />
-                              <div className="absolute left-0 right-0 bottom-full mb-1.5 z-50 bg-white border border-slate-200 rounded-xl shadow-2xl max-h-56 overflow-y-auto divide-y divide-slate-50 py-1">
+                              <div className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-white border border-slate-200 rounded-xl shadow-2xl max-h-56 overflow-y-auto divide-y divide-slate-50 py-1">
                                 {uniquePartyNames.filter((p) => !formData.partyName || p.toLowerCase().includes((formData.partyName || "").toLowerCase())).length > 0 ? (
                                   uniquePartyNames
                                     .filter((p) => !formData.partyName || p.toLowerCase().includes((formData.partyName || "").toLowerCase()))
@@ -5029,26 +5263,29 @@ function DispatchPageContent() {
                                           onChange={(e) => {
                                             const val = e.target.value.toUpperCase();
                                             const updated = [...(formData.rows || [])];
-                                            updated[idx] = { ...updated[idx], truckNo: val };
+                                            updated[idx] = { ...updated[idx], truckNo: val, isTruckDropdown: true };
+                                            setFormData({ ...formData, rows: updated });
+                                          }}
+                                          onFocus={() => {
+                                            const updated = [...(formData.rows || [])];
+                                            updated[idx] = { ...updated[idx], isTruckDropdown: true };
                                             setFormData({ ...formData, rows: updated });
                                           }}
                                           placeholder="e.g. CG04AB1234"
-                                          className="w-full h-9 px-3 py-2 pr-7 border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-red-500 text-xs font-bold text-slate-900 uppercase shadow-xs"
+                                          className="w-full h-9 px-3 py-2 pr-7 border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-red-500 text-xs font-bold text-slate-900 uppercase shadow-xs cursor-pointer"
                                         />
-                                        {uniqueTruckNumbers.length > 0 && (
-                                          <button
-                                            type="button"
-                                            tabIndex={-1}
-                                            onClick={() => {
-                                              const updated = [...(formData.rows || [])];
-                                              updated[idx] = { ...updated[idx], isTruckDropdown: !updated[idx].isTruckDropdown };
-                                              setFormData({ ...formData, rows: updated });
-                                            }}
-                                            className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
-                                          >
-                                            <ChevronDown className="w-3.5 h-3.5" />
-                                          </button>
-                                        )}
+                                        <button
+                                          type="button"
+                                          tabIndex={-1}
+                                          onClick={() => {
+                                            const updated = [...(formData.rows || [])];
+                                            updated[idx] = { ...updated[idx], isTruckDropdown: !updated[idx].isTruckDropdown };
+                                            setFormData({ ...formData, rows: updated });
+                                          }}
+                                          className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
+                                        >
+                                          <ChevronDown className="w-3.5 h-3.5" />
+                                        </button>
                                       </div>
 
                                       {row.isTruckDropdown && (
@@ -5061,23 +5298,40 @@ function DispatchPageContent() {
                                               setFormData({ ...formData, rows: updated });
                                             }}
                                           />
-                                          <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-slate-200 rounded-lg shadow-lg max-h-36 overflow-y-auto divide-y divide-slate-50 py-1">
+                                          <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-slate-200 rounded-lg shadow-xl max-h-48 overflow-y-auto divide-y divide-slate-50 py-1">
                                             {uniqueTruckNumbers
-                                              .filter((tn) => !row.truckNo || tn.toLowerCase().includes((row.truckNo || "").toLowerCase()))
-                                              .map((tn) => (
-                                                <div
-                                                  key={tn}
-                                                  onClick={() => {
-                                                    const updated = [...(formData.rows || [])];
-                                                    updated[idx] = { ...updated[idx], truckNo: tn, isTruckDropdown: false };
-                                                    setFormData({ ...formData, rows: updated });
-                                                  }}
-                                                  className="px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-red-50 hover:text-red-600 cursor-pointer flex items-center justify-between"
-                                                >
-                                                  <span>{tn}</span>
-                                                  {row.truckNo === tn && <Check className="w-3 h-3 text-red-600" />}
-                                                </div>
-                                              ))}
+                                              .filter((tn) => !row.truckNo || tn.toLowerCase().includes((row.truckNo || "").toLowerCase())).length > 0 ? (
+                                              uniqueTruckNumbers
+                                                .filter((tn) => !row.truckNo || tn.toLowerCase().includes((row.truckNo || "").toLowerCase()))
+                                                .map((tn) => (
+                                                  <div
+                                                    key={tn}
+                                                    onClick={() => {
+                                                      // Find matching truck entry from database
+                                                      const matchedEntry = (dbTruckEntries || []).find((t) => (t?.truck_no || "").trim().toLowerCase() === tn.toLowerCase());
+                                                      const updated = [...(formData.rows || [])];
+                                                      updated[idx] = {
+                                                        ...updated[idx],
+                                                        truckNo: tn,
+                                                        driver: matchedEntry?.transporter_name || updated[idx].driver,
+                                                        tp: matchedEntry?.tp_no || updated[idx].tp,
+                                                        fromLoc: matchedEntry?.route_from || updated[idx].fromLoc,
+                                                        toLoc: matchedEntry?.route_to || updated[idx].toLoc,
+                                                        freight: matchedEntry?.freight_rate ? String(matchedEntry.freight_rate) : updated[idx].freight,
+                                                        qty: matchedEntry?.net_wt ? String(matchedEntry.net_wt) : updated[idx].qty,
+                                                        isTruckDropdown: false
+                                                      };
+                                                      setFormData({ ...formData, rows: updated });
+                                                    }}
+                                                    className="px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-red-50 hover:text-red-600 cursor-pointer flex items-center justify-between transition-colors"
+                                                  >
+                                                    <span>{tn}</span>
+                                                    {row.truckNo === tn && <Check className="w-3 h-3 text-red-600" />}
+                                                  </div>
+                                                ))
+                                            ) : (
+                                              <div className="px-3 py-2 text-xs text-slate-400 italic">No existing trucks. Type to enter.</div>
+                                            )}
                                           </div>
                                         </>
                                       )}
@@ -5094,26 +5348,29 @@ function DispatchPageContent() {
                                           value={row.driver || ''}
                                           onChange={(e) => {
                                             const updated = [...(formData.rows || [])];
-                                            updated[idx] = { ...updated[idx], driver: e.target.value };
+                                            updated[idx] = { ...updated[idx], driver: e.target.value, isDriverDropdown: true };
+                                            setFormData({ ...formData, rows: updated });
+                                          }}
+                                          onFocus={() => {
+                                            const updated = [...(formData.rows || [])];
+                                            updated[idx] = { ...updated[idx], isDriverDropdown: true };
                                             setFormData({ ...formData, rows: updated });
                                           }}
                                           placeholder="Transporter / Lifter..."
-                                          className="w-full h-9 px-3 py-2 pr-7 border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-red-500 text-xs font-medium text-slate-800 shadow-xs"
+                                          className="w-full h-9 px-3 py-2 pr-7 border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-red-500 text-xs font-medium text-slate-800 shadow-xs cursor-pointer"
                                         />
-                                        {uniqueDriverNames.length > 0 && (
-                                          <button
-                                            type="button"
-                                            tabIndex={-1}
-                                            onClick={() => {
-                                              const updated = [...(formData.rows || [])];
-                                              updated[idx] = { ...updated[idx], isDriverDropdown: !updated[idx].isDriverDropdown };
-                                              setFormData({ ...formData, rows: updated });
-                                            }}
-                                            className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
-                                          >
-                                            <ChevronDown className="w-3.5 h-3.5" />
-                                          </button>
-                                        )}
+                                        <button
+                                          type="button"
+                                          tabIndex={-1}
+                                          onClick={() => {
+                                            const updated = [...(formData.rows || [])];
+                                            updated[idx] = { ...updated[idx], isDriverDropdown: !updated[idx].isDriverDropdown };
+                                            setFormData({ ...formData, rows: updated });
+                                          }}
+                                          className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
+                                        >
+                                          <ChevronDown className="w-3.5 h-3.5" />
+                                        </button>
                                       </div>
 
                                       {row.isDriverDropdown && (
@@ -5126,23 +5383,28 @@ function DispatchPageContent() {
                                               setFormData({ ...formData, rows: updated });
                                             }}
                                           />
-                                          <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-slate-200 rounded-lg shadow-lg max-h-36 overflow-y-auto divide-y divide-slate-50 py-1">
+                                          <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-slate-200 rounded-lg shadow-xl max-h-48 overflow-y-auto divide-y divide-slate-50 py-1">
                                             {uniqueDriverNames
-                                              .filter((dn) => !row.driver || dn.toLowerCase().includes((row.driver || "").toLowerCase()))
-                                              .map((dn) => (
-                                                <div
-                                                  key={dn}
-                                                  onClick={() => {
-                                                    const updated = [...(formData.rows || [])];
-                                                    updated[idx] = { ...updated[idx], driver: dn, isDriverDropdown: false };
-                                                    setFormData({ ...formData, rows: updated });
-                                                  }}
-                                                  className="px-3 py-1.5 text-xs text-slate-800 hover:bg-red-50 hover:text-red-600 cursor-pointer flex items-center justify-between"
-                                                >
-                                                  <span>{dn}</span>
-                                                  {row.driver === dn && <Check className="w-3 h-3 text-red-600" />}
-                                                </div>
-                                              ))}
+                                              .filter((dn) => !row.driver || dn.toLowerCase().includes((row.driver || "").toLowerCase())).length > 0 ? (
+                                              uniqueDriverNames
+                                                .filter((dn) => !row.driver || dn.toLowerCase().includes((row.driver || "").toLowerCase()))
+                                                .map((dn) => (
+                                                  <div
+                                                    key={dn}
+                                                    onClick={() => {
+                                                      const updated = [...(formData.rows || [])];
+                                                      updated[idx] = { ...updated[idx], driver: dn, isDriverDropdown: false };
+                                                      setFormData({ ...formData, rows: updated });
+                                                    }}
+                                                    className="px-3 py-1.5 text-xs text-slate-800 hover:bg-red-50 hover:text-red-600 cursor-pointer flex items-center justify-between transition-colors"
+                                                  >
+                                                    <span>{dn}</span>
+                                                    {row.driver === dn && <Check className="w-3 h-3 text-red-600" />}
+                                                  </div>
+                                                ))
+                                            ) : (
+                                              <div className="px-3 py-2 text-xs text-slate-400 italic">No existing transporters. Type to enter.</div>
+                                            )}
                                           </div>
                                         </>
                                       )}
@@ -5159,26 +5421,29 @@ function DispatchPageContent() {
                                           value={row.tp || ''}
                                           onChange={(e) => {
                                             const updated = [...(formData.rows || [])];
-                                            updated[idx] = { ...updated[idx], tp: e.target.value };
+                                            updated[idx] = { ...updated[idx], tp: e.target.value, isTpDropdown: true };
+                                            setFormData({ ...formData, rows: updated });
+                                          }}
+                                          onFocus={() => {
+                                            const updated = [...(formData.rows || [])];
+                                            updated[idx] = { ...updated[idx], isTpDropdown: true };
                                             setFormData({ ...formData, rows: updated });
                                           }}
                                           placeholder="e.g. TP-98210"
-                                          className="w-full h-9 px-3 py-2 pr-7 border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-red-500 text-xs font-medium text-slate-800 shadow-xs"
+                                          className="w-full h-9 px-3 py-2 pr-7 border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-red-500 text-xs font-medium text-slate-800 shadow-xs cursor-pointer"
                                         />
-                                        {uniqueTpNumbers.length > 0 && (
-                                          <button
-                                            type="button"
-                                            tabIndex={-1}
-                                            onClick={() => {
-                                              const updated = [...(formData.rows || [])];
-                                              updated[idx] = { ...updated[idx], isTpDropdown: !updated[idx].isTpDropdown };
-                                              setFormData({ ...formData, rows: updated });
-                                            }}
-                                            className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
-                                          >
-                                            <ChevronDown className="w-3.5 h-3.5" />
-                                          </button>
-                                        )}
+                                        <button
+                                          type="button"
+                                          tabIndex={-1}
+                                          onClick={() => {
+                                            const updated = [...(formData.rows || [])];
+                                            updated[idx] = { ...updated[idx], isTpDropdown: !updated[idx].isTpDropdown };
+                                            setFormData({ ...formData, rows: updated });
+                                          }}
+                                          className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
+                                        >
+                                          <ChevronDown className="w-3.5 h-3.5" />
+                                        </button>
                                       </div>
 
                                       {row.isTpDropdown && (
@@ -5191,23 +5456,28 @@ function DispatchPageContent() {
                                               setFormData({ ...formData, rows: updated });
                                             }}
                                           />
-                                          <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-slate-200 rounded-lg shadow-lg max-h-36 overflow-y-auto divide-y divide-slate-50 py-1">
+                                          <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-slate-200 rounded-lg shadow-xl max-h-48 overflow-y-auto divide-y divide-slate-50 py-1">
                                             {uniqueTpNumbers
-                                              .filter((tpn) => !row.tp || tpn.toLowerCase().includes((row.tp || "").toLowerCase()))
-                                              .map((tpn) => (
-                                                <div
-                                                  key={tpn}
-                                                  onClick={() => {
-                                                    const updated = [...(formData.rows || [])];
-                                                    updated[idx] = { ...updated[idx], tp: tpn, isTpDropdown: false };
-                                                    setFormData({ ...formData, rows: updated });
-                                                  }}
-                                                  className="px-3 py-1.5 text-xs text-slate-800 hover:bg-red-50 hover:text-red-600 cursor-pointer flex items-center justify-between"
-                                                >
-                                                  <span>{tpn}</span>
-                                                  {row.tp === tpn && <Check className="w-3 h-3 text-red-600" />}
-                                                </div>
-                                              ))}
+                                              .filter((tpn) => !row.tp || tpn.toLowerCase().includes((row.tp || "").toLowerCase())).length > 0 ? (
+                                              uniqueTpNumbers
+                                                .filter((tpn) => !row.tp || tpn.toLowerCase().includes((row.tp || "").toLowerCase()))
+                                                .map((tpn) => (
+                                                  <div
+                                                    key={tpn}
+                                                    onClick={() => {
+                                                      const updated = [...(formData.rows || [])];
+                                                      updated[idx] = { ...updated[idx], tp: tpn, isTpDropdown: false };
+                                                      setFormData({ ...formData, rows: updated });
+                                                    }}
+                                                    className="px-3 py-1.5 text-xs text-slate-800 hover:bg-red-50 hover:text-red-600 cursor-pointer flex items-center justify-between transition-colors"
+                                                  >
+                                                    <span>{tpn}</span>
+                                                    {row.tp === tpn && <Check className="w-3 h-3 text-red-600" />}
+                                                  </div>
+                                                ))
+                                            ) : (
+                                              <div className="px-3 py-2 text-xs text-slate-400 italic">No existing TP numbers. Type to enter.</div>
+                                            )}
                                           </div>
                                         </>
                                       )}
@@ -5244,26 +5514,29 @@ function DispatchPageContent() {
                                           value={row.fromLoc || ''}
                                           onChange={(e) => {
                                             const updated = [...(formData.rows || [])];
-                                            updated[idx] = { ...updated[idx], fromLoc: e.target.value };
+                                            updated[idx] = { ...updated[idx], fromLoc: e.target.value, isFromDropdown: true };
+                                            setFormData({ ...formData, rows: updated });
+                                          }}
+                                          onFocus={() => {
+                                            const updated = [...(formData.rows || [])];
+                                            updated[idx] = { ...updated[idx], isFromDropdown: true };
                                             setFormData({ ...formData, rows: updated });
                                           }}
                                           placeholder="From location..."
-                                          className="w-full h-9 px-3 py-2 pr-7 border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-red-500 text-xs font-semibold text-slate-800 shadow-xs"
+                                          className="w-full h-9 px-3 py-2 pr-7 border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-red-500 text-xs font-semibold text-slate-800 shadow-xs cursor-pointer"
                                         />
-                                        {uniqueFromLocations.length > 0 && (
-                                          <button
-                                            type="button"
-                                            tabIndex={-1}
-                                            onClick={() => {
-                                              const updated = [...(formData.rows || [])];
-                                              updated[idx] = { ...updated[idx], isFromDropdown: !updated[idx].isFromDropdown };
-                                              setFormData({ ...formData, rows: updated });
-                                            }}
-                                            className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
-                                          >
-                                            <ChevronDown className="w-3.5 h-3.5" />
-                                          </button>
-                                        )}
+                                        <button
+                                          type="button"
+                                          tabIndex={-1}
+                                          onClick={() => {
+                                            const updated = [...(formData.rows || [])];
+                                            updated[idx] = { ...updated[idx], isFromDropdown: !updated[idx].isFromDropdown };
+                                            setFormData({ ...formData, rows: updated });
+                                          }}
+                                          className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
+                                        >
+                                          <ChevronDown className="w-3.5 h-3.5" />
+                                        </button>
                                       </div>
 
                                       {row.isFromDropdown && (
@@ -5276,23 +5549,28 @@ function DispatchPageContent() {
                                               setFormData({ ...formData, rows: updated });
                                             }}
                                           />
-                                          <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-slate-200 rounded-lg shadow-lg max-h-36 overflow-y-auto divide-y divide-slate-50 py-1">
+                                          <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-slate-200 rounded-lg shadow-xl max-h-48 overflow-y-auto divide-y divide-slate-50 py-1">
                                             {uniqueFromLocations
-                                              .filter((fl) => !row.fromLoc || fl.toLowerCase().includes((row.fromLoc || "").toLowerCase()))
-                                              .map((fl) => (
-                                                <div
-                                                  key={fl}
-                                                  onClick={() => {
-                                                    const updated = [...(formData.rows || [])];
-                                                    updated[idx] = { ...updated[idx], fromLoc: fl, isFromDropdown: false };
-                                                    setFormData({ ...formData, rows: updated });
-                                                  }}
-                                                  className="px-3 py-1.5 text-xs text-slate-800 hover:bg-red-50 hover:text-red-600 cursor-pointer flex items-center justify-between"
-                                                >
-                                                  <span>{fl}</span>
-                                                  {row.fromLoc === fl && <Check className="w-3 h-3 text-red-600" />}
-                                                </div>
-                                              ))}
+                                              .filter((fl) => !row.fromLoc || fl.toLowerCase().includes((row.fromLoc || "").toLowerCase())).length > 0 ? (
+                                              uniqueFromLocations
+                                                .filter((fl) => !row.fromLoc || fl.toLowerCase().includes((row.fromLoc || "").toLowerCase()))
+                                                .map((fl) => (
+                                                  <div
+                                                    key={fl}
+                                                    onClick={() => {
+                                                      const updated = [...(formData.rows || [])];
+                                                      updated[idx] = { ...updated[idx], fromLoc: fl, isFromDropdown: false };
+                                                      setFormData({ ...formData, rows: updated });
+                                                    }}
+                                                    className="px-3 py-1.5 text-xs text-slate-800 hover:bg-red-50 hover:text-red-600 cursor-pointer flex items-center justify-between transition-colors"
+                                                  >
+                                                    <span>{fl}</span>
+                                                    {row.fromLoc === fl && <Check className="w-3 h-3 text-red-600" />}
+                                                  </div>
+                                                ))
+                                            ) : (
+                                              <div className="px-3 py-2 text-xs text-slate-400 italic">No existing from locations. Type to enter.</div>
+                                            )}
                                           </div>
                                         </>
                                       )}
@@ -5309,26 +5587,29 @@ function DispatchPageContent() {
                                           value={row.toLoc || ''}
                                           onChange={(e) => {
                                             const updated = [...(formData.rows || [])];
-                                            updated[idx] = { ...updated[idx], toLoc: e.target.value };
+                                            updated[idx] = { ...updated[idx], toLoc: e.target.value, isToDropdown: true };
+                                            setFormData({ ...formData, rows: updated });
+                                          }}
+                                          onFocus={() => {
+                                            const updated = [...(formData.rows || [])];
+                                            updated[idx] = { ...updated[idx], isToDropdown: true };
                                             setFormData({ ...formData, rows: updated });
                                           }}
                                           placeholder="To destination..."
-                                          className="w-full h-9 px-3 py-2 pr-7 border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-red-500 text-xs font-semibold text-slate-800 shadow-xs"
+                                          className="w-full h-9 px-3 py-2 pr-7 border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-red-500 text-xs font-semibold text-slate-800 shadow-xs cursor-pointer"
                                         />
-                                        {uniqueToLocations.length > 0 && (
-                                          <button
-                                            type="button"
-                                            tabIndex={-1}
-                                            onClick={() => {
-                                              const updated = [...(formData.rows || [])];
-                                              updated[idx] = { ...updated[idx], isToDropdown: !updated[idx].isToDropdown };
-                                              setFormData({ ...formData, rows: updated });
-                                            }}
-                                            className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
-                                          >
-                                            <ChevronDown className="w-3.5 h-3.5" />
-                                          </button>
-                                        )}
+                                        <button
+                                          type="button"
+                                          tabIndex={-1}
+                                          onClick={() => {
+                                            const updated = [...(formData.rows || [])];
+                                            updated[idx] = { ...updated[idx], isToDropdown: !updated[idx].isToDropdown };
+                                            setFormData({ ...formData, rows: updated });
+                                          }}
+                                          className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
+                                        >
+                                          <ChevronDown className="w-3.5 h-3.5" />
+                                        </button>
                                       </div>
 
                                       {row.isToDropdown && (
@@ -5341,23 +5622,28 @@ function DispatchPageContent() {
                                               setFormData({ ...formData, rows: updated });
                                             }}
                                           />
-                                          <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-slate-200 rounded-lg shadow-lg max-h-36 overflow-y-auto divide-y divide-slate-50 py-1">
+                                          <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-slate-200 rounded-lg shadow-xl max-h-48 overflow-y-auto divide-y divide-slate-50 py-1">
                                             {uniqueToLocations
-                                              .filter((tl) => !row.toLoc || tl.toLowerCase().includes((row.toLoc || "").toLowerCase()))
-                                              .map((tl) => (
-                                                <div
-                                                  key={tl}
-                                                  onClick={() => {
-                                                    const updated = [...(formData.rows || [])];
-                                                    updated[idx] = { ...updated[idx], toLoc: tl, isToDropdown: false };
-                                                    setFormData({ ...formData, rows: updated });
-                                                  }}
-                                                  className="px-3 py-1.5 text-xs text-slate-800 hover:bg-red-50 hover:text-red-600 cursor-pointer flex items-center justify-between"
-                                                >
-                                                  <span>{tl}</span>
-                                                  {row.toLoc === tl && <Check className="w-3 h-3 text-red-600" />}
-                                                </div>
-                                              ))}
+                                              .filter((tl) => !row.toLoc || tl.toLowerCase().includes((row.toLoc || "").toLowerCase())).length > 0 ? (
+                                              uniqueToLocations
+                                                .filter((tl) => !row.toLoc || tl.toLowerCase().includes((row.toLoc || "").toLowerCase()))
+                                                .map((tl) => (
+                                                  <div
+                                                    key={tl}
+                                                    onClick={() => {
+                                                      const updated = [...(formData.rows || [])];
+                                                      updated[idx] = { ...updated[idx], toLoc: tl, isToDropdown: false };
+                                                      setFormData({ ...formData, rows: updated });
+                                                    }}
+                                                    className="px-3 py-1.5 text-xs text-slate-800 hover:bg-red-50 hover:text-red-600 cursor-pointer flex items-center justify-between transition-colors"
+                                                  >
+                                                    <span>{tl}</span>
+                                                    {row.toLoc === tl && <Check className="w-3 h-3 text-red-600" />}
+                                                  </div>
+                                                ))
+                                            ) : (
+                                              <div className="px-3 py-2 text-xs text-slate-400 italic">No existing destinations. Type to enter.</div>
+                                            )}
                                           </div>
                                         </>
                                       )}
@@ -5375,26 +5661,29 @@ function DispatchPageContent() {
                                           value={row.freight || ''}
                                           onChange={(e) => {
                                             const updated = [...(formData.rows || [])];
-                                            updated[idx] = { ...updated[idx], freight: e.target.value };
+                                            updated[idx] = { ...updated[idx], freight: e.target.value, isFreightDropdown: true };
+                                            setFormData({ ...formData, rows: updated });
+                                          }}
+                                          onFocus={() => {
+                                            const updated = [...(formData.rows || [])];
+                                            updated[idx] = { ...updated[idx], isFreightDropdown: true };
                                             setFormData({ ...formData, rows: updated });
                                           }}
                                           placeholder="0.00"
-                                          className="w-full h-9 px-3 py-2 pr-7 border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-red-500 text-xs font-bold text-slate-900 shadow-xs"
+                                          className="w-full h-9 px-3 py-2 pr-7 border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-red-500 text-xs font-bold text-slate-900 shadow-xs cursor-pointer"
                                         />
-                                        {uniqueFreights.length > 0 && (
-                                          <button
-                                            type="button"
-                                            tabIndex={-1}
-                                            onClick={() => {
-                                              const updated = [...(formData.rows || [])];
-                                              updated[idx] = { ...updated[idx], isFreightDropdown: !updated[idx].isFreightDropdown };
-                                              setFormData({ ...formData, rows: updated });
-                                            }}
-                                            className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
-                                          >
-                                            <ChevronDown className="w-3.5 h-3.5" />
-                                          </button>
-                                        )}
+                                        <button
+                                          type="button"
+                                          tabIndex={-1}
+                                          onClick={() => {
+                                            const updated = [...(formData.rows || [])];
+                                            updated[idx] = { ...updated[idx], isFreightDropdown: !updated[idx].isFreightDropdown };
+                                            setFormData({ ...formData, rows: updated });
+                                          }}
+                                          className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
+                                        >
+                                          <ChevronDown className="w-3.5 h-3.5" />
+                                        </button>
                                       </div>
 
                                       {row.isFreightDropdown && (
@@ -5407,30 +5696,35 @@ function DispatchPageContent() {
                                               setFormData({ ...formData, rows: updated });
                                             }}
                                           />
-                                          <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-slate-200 rounded-lg shadow-lg max-h-36 overflow-y-auto divide-y divide-slate-50 py-1">
+                                          <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-slate-200 rounded-lg shadow-xl max-h-48 overflow-y-auto divide-y divide-slate-50 py-1">
                                             {uniqueFreights
-                                              .filter((fr) => !row.freight || fr.includes(String(row.freight || "")))
-                                              .map((fr) => (
-                                                <div
-                                                  key={fr}
-                                                  onClick={() => {
-                                                    const updated = [...(formData.rows || [])];
-                                                    updated[idx] = { ...updated[idx], freight: fr, isFreightDropdown: false };
-                                                    setFormData({ ...formData, rows: updated });
-                                                  }}
-                                                  className="px-3 py-1.5 text-xs text-slate-800 hover:bg-red-50 hover:text-red-600 cursor-pointer flex items-center justify-between"
-                                                >
-                                                  <span>₹{fr}</span>
-                                                  {String(row.freight) === String(fr) && <Check className="w-3 h-3 text-red-600" />}
-                                                </div>
-                                              ))}
+                                              .filter((fr) => !row.freight || String(fr).includes(String(row.freight || ""))).length > 0 ? (
+                                              uniqueFreights
+                                                .filter((fr) => !row.freight || String(fr).includes(String(row.freight || "")))
+                                                .map((fr) => (
+                                                  <div
+                                                    key={fr}
+                                                    onClick={() => {
+                                                      const updated = [...(formData.rows || [])];
+                                                      updated[idx] = { ...updated[idx], freight: fr, isFreightDropdown: false };
+                                                      setFormData({ ...formData, rows: updated });
+                                                    }}
+                                                    className="px-3 py-1.5 text-xs text-slate-800 hover:bg-red-50 hover:text-red-600 cursor-pointer flex items-center justify-between transition-colors"
+                                                  >
+                                                    <span>₹{fr}</span>
+                                                    {String(row.freight) === String(fr) && <Check className="w-3 h-3 text-red-600" />}
+                                                  </div>
+                                                ))
+                                            ) : (
+                                              <div className="px-3 py-2 text-xs text-slate-400 italic">No existing freights. Type to enter.</div>
+                                            )}
                                           </div>
                                         </>
                                       )}
                                     </div>
 
                                     {/* Net Wt */}
-                                    <div className="flex flex-col justify-end">
+                                    <div className="relative flex flex-col justify-end">
                                       <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block mb-1.5 h-5 flex items-end">
                                         <span>Net Wt (MT) <span className="text-red-500">*</span></span>
                                       </label>
@@ -5445,10 +5739,55 @@ function DispatchPageContent() {
                                             setFormData({ ...formData, rows: updated });
                                           }}
                                           placeholder="0.00"
-                                          className="w-full h-9 pl-3 pr-8 py-2 border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-red-500 text-xs font-bold text-slate-900 shadow-xs"
+                                          className="w-full h-9 pl-3 pr-12 py-2 border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-red-500 text-xs font-bold text-slate-900 shadow-xs"
                                         />
-                                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[9px] font-bold text-slate-400 pointer-events-none">MT</span>
+                                        <span className="absolute right-6 top-1/2 -translate-y-1/2 text-[9px] font-bold text-slate-400 pointer-events-none">MT</span>
+                                        {uniqueNetWeights.length > 0 && (
+                                          <button
+                                            type="button"
+                                            tabIndex={-1}
+                                            onClick={() => {
+                                              const updated = [...(formData.rows || [])];
+                                              updated[idx] = { ...updated[idx], isQtyDropdown: !updated[idx].isQtyDropdown };
+                                              setFormData({ ...formData, rows: updated });
+                                            }}
+                                            className="absolute right-1 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
+                                          >
+                                            <ChevronDown className="w-3.5 h-3.5" />
+                                          </button>
+                                        )}
                                       </div>
+
+                                      {row.isQtyDropdown && (
+                                        <>
+                                          <div
+                                            className="fixed inset-0 z-20"
+                                            onClick={() => {
+                                              const updated = [...(formData.rows || [])];
+                                              updated[idx] = { ...updated[idx], isQtyDropdown: false };
+                                              setFormData({ ...formData, rows: updated });
+                                            }}
+                                          />
+                                          <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-slate-200 rounded-lg shadow-lg max-h-36 overflow-y-auto divide-y divide-slate-50 py-1">
+                                            {uniqueNetWeights
+                                              .filter((w) => !row.qty || String(w).includes(String(row.qty || "")))
+                                              .map((w) => (
+                                                <div
+                                                  key={w}
+                                                  onClick={() => {
+                                                    const updated = [...(formData.rows || [])];
+                                                    updated[idx] = { ...updated[idx], qty: w, isQtyDropdown: false };
+                                                    setFormData({ ...formData, rows: updated });
+                                                  }}
+                                                  className="px-3 py-1.5 text-xs text-slate-800 hover:bg-red-50 hover:text-red-600 cursor-pointer flex items-center justify-between"
+                                                >
+                                                  <span>{w} MT</span>
+                                                  {String(row.qty) === String(w) && <Check className="w-3 h-3 text-red-600" />}
+                                                </div>
+                                              ))}
+                                          </div>
+                                        </>
+                                      )}
                                     </div>
 
                                     {/* Dynamically Calculated Freight Amount (Freight * Net Wt) */}
@@ -5612,7 +5951,16 @@ function DispatchPageContent() {
 
               {/* Confirm Dialog */}
               {modalConfig.type === "confirm" && (
-                <p className="text-sm text-slate-700 leading-relaxed">{modalConfig.data?.message}</p>
+                <div className="flex items-start gap-4 p-4 rounded-xl bg-red-50/70 border border-red-200/80">
+                  <div className="w-10 h-10 rounded-xl bg-red-100 border border-red-200 text-red-600 flex items-center justify-center shrink-0">
+                    <Trash2 className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-bold text-slate-900 mb-1">Are you sure you want to delete?</h4>
+                    <p className="text-xs text-slate-600 leading-relaxed font-medium">{modalConfig.data?.message}</p>
+                    <p className="text-[11px] text-red-600 font-semibold mt-2">This action cannot be undone.</p>
+                  </div>
+                </div>
               )}
 
               {/* Modal Error Message */}
