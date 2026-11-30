@@ -5,6 +5,7 @@ import { useState, useEffect } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import supabase from "../../SupabaseClient";
 import { Home, ClipboardList, CheckSquare, User as UserIcon, LogOut, Menu, X } from "lucide-react"
+import ChatWidget from "../../chatbot/ChatWidget";
 
 const UserLayout = ({ children }) => {
   const navigate = useNavigate()
@@ -259,6 +260,7 @@ const UserLayout = ({ children }) => {
           </a>
         </div>
       </div>
+      <ChatWidget />
     </div>
   )
 }

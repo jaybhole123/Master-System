@@ -8,7 +8,8 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "start": "node server.js"
+    "start": "node server.js",
+    "test:chatbot": "node src/chatbot/server/selftest.mjs"
   },
   "dependencies": {
     "@fortawesome/fontawesome-free": "^6.7.2",
@@ -38,6 +39,8 @@
     "papaparse": "^5.5.2",
     "path-browserify": "^1.0.1",
     "pdfjs-dist": "^6.3.289",
+    "pg": "^8.23.1",
+    "pgsql-ast-parser": "^12.0.2",
     "react": "^18.3.0",
     "react-chartjs-2": "^5.3.1",
     "react-datepicker": "^8.2.1",

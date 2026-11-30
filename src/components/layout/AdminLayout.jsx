@@ -16,6 +16,7 @@ import askLogo from "../../assets/ASK.png";
 import jaiLogostic from "../../assets/jai.logostic.png";
 import useDataStore from "../../modules/document/store/dataStore";
 import BirthdayToastSlide from "../BirthdayToastSlide";
+import ChatWidget from "../../chatbot/ChatWidget";
 import {
   CheckSquare,
   ClipboardList,
@@ -2934,6 +2935,9 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode, showLa
 
         {/* Global Birthday Slide Toast (Right Slide on Login/Dashboard) */}
         <BirthdayToastSlide />
+
+        {/* Read-only AI data assistant (floating chat box) */}
+        <ChatWidget />
       </div>
     </div>
   );
