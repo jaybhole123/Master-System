@@ -98,6 +98,22 @@ const getHeaderTitle = (pathname, routes) => {
     const match = flat.find(r => r.href && pathname === r.href);
     return { module: "Daily Scheduler", page: match?.label || "Daily Scheduler" };
   }
+  // Check Plant-System (Plant Reports & MIS) routes
+  if (pathname.startsWith("/plant-reports")) {
+    const plantReportRoutes = [
+      { href: "/plant-reports/mis", label: "MIS Dashboard" },
+      { href: "/plant-reports/nandan", label: "Nandan Smelters Pvt Ltd Reports" },
+      { href: "/plant-reports/sponge", label: "Hindustan Iron & Sponge Reports (Sponge)" },
+      { href: "/plant-reports/billet", label: "Hindustan Iron & Sponge Reports (Billet)" },
+      { href: "/plant-reports/dhaatu", label: "Hindustan Dhaatu Reports (Sponge)" },
+      { href: "/plant-reports/dbillet", label: "Hindustan Dhaatu Reports (Billet)" },
+      { href: "/plant-reports/wire", label: "Hindustan Dhaatu Reports (Wire Rod)" },
+      { href: "/plant-reports/combined", label: "Combined Reports (All Plants)" },
+      { href: "/plant-reports/history", label: "History (All Plants)" },
+    ];
+    const match = plantReportRoutes.find(r => pathname === r.href);
+    return { module: "Plant System", page: match?.label || "Plant System" };
+  }
   // Check Plant routes
   if (pathname.startsWith("/plant")) {
     const plantRoutes = [
@@ -788,6 +804,7 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode, showLa
     const path = location.pathname;
     const defaultState = {
       "Profile": path.includes("/dashboard/profile"),
+      "Plant System": path.startsWith("/plant-reports"),
       "Rent Management": path.includes("/dashboard/rent-management"),
       "HR System": path.startsWith("/hr"),
       "Petty Cash": path.startsWith("/petty-cash"),
@@ -1997,6 +2014,89 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode, showLa
       module: "Hindustan Dhaatu Ltd (Billet) Report",
     },
 
+    // --- Plant System (Plant Reports & MIS) Module Routes ---
+    {
+      label: "MIS Dashboard",
+      href: "/plant-reports/mis",
+      icon: BarChart3,
+      active: location.pathname === "/plant-reports/mis" || location.pathname === "/plant-reports",
+      badge: null,
+      showFor: ["admin", "user", "HOD"],
+      module: "Plant System",
+    },
+    {
+      label: "Nandan Smelters Pvt Ltd Reports",
+      href: "/plant-reports/nandan",
+      icon: Factory,
+      active: location.pathname === "/plant-reports/nandan",
+      badge: null,
+      showFor: ["admin", "user", "HOD"],
+      module: "Plant System",
+    },
+    {
+      label: "Hindustan Iron & Sponge Reports (Sponge)",
+      href: "/plant-reports/sponge",
+      icon: Factory,
+      active: location.pathname === "/plant-reports/sponge",
+      badge: null,
+      showFor: ["admin", "user", "HOD"],
+      module: "Plant System",
+    },
+    {
+      label: "Hindustan Iron & Sponge Reports (Billet)",
+      href: "/plant-reports/billet",
+      icon: Package,
+      active: location.pathname === "/plant-reports/billet",
+      badge: null,
+      showFor: ["admin", "user", "HOD"],
+      module: "Plant System",
+    },
+    {
+      label: "Hindustan Dhaatu Reports (Sponge)",
+      href: "/plant-reports/dhaatu",
+      icon: Factory,
+      active: location.pathname === "/plant-reports/dhaatu",
+      badge: null,
+      showFor: ["admin", "user", "HOD"],
+      module: "Plant System",
+    },
+    {
+      label: "Hindustan Dhaatu Reports (Billet)",
+      href: "/plant-reports/dbillet",
+      icon: Factory,
+      active: location.pathname === "/plant-reports/dbillet",
+      badge: null,
+      showFor: ["admin", "user", "HOD"],
+      module: "Plant System",
+    },
+    {
+      label: "Hindustan Dhaatu Reports (Wire Rod)",
+      href: "/plant-reports/wire",
+      icon: Factory,
+      active: location.pathname === "/plant-reports/wire",
+      badge: null,
+      showFor: ["admin", "user", "HOD"],
+      module: "Plant System",
+    },
+    {
+      label: "Combined Reports (All Plants)",
+      href: "/plant-reports/combined",
+      icon: FileText,
+      active: location.pathname === "/plant-reports/combined",
+      badge: null,
+      showFor: ["admin", "user", "HOD"],
+      module: "Plant System",
+    },
+    {
+      label: "History (All Plants)",
+      href: "/plant-reports/history",
+      icon: Clock,
+      active: location.pathname === "/plant-reports/history",
+      badge: null,
+      showFor: ["admin", "user", "HOD"],
+      module: "Plant System",
+    },
+
     {
       href: "/dashboard/global-settings",
       label: "Global Settings",
@@ -2313,6 +2413,7 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode, showLa
                         {moduleName === "Transport Reporting" && <Truck className="h-4 w-4" />}
                         {moduleName === "Inventory (IMS)" && <Boxes className="h-4 w-4" />}
                         {moduleName === "Help Slip" && <HelpCircle className="h-4 w-4" />}
+                        {moduleName === "Plant System" && <Factory className="h-4 w-4" />}
                       </div>
                       {!isCollapsed && <span className="text-left leading-tight break-words">{moduleName}</span>}
                     </div>
@@ -2363,7 +2464,7 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode, showLa
                                 <route.icon
                                   className={`h-3.5 w-3.5 shrink-0 ${route.active ? "text-white" : "text-slate-400 group-hover:text-slate-700"}`}
                                 />
-                                <span className="truncate">{route.label}</span>
+                                <span className="whitespace-normal leading-snug">{route.label}</span>
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0 ml-1">
                                 {route.badge && (
@@ -2415,7 +2516,7 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode, showLa
                               <route.icon
                                 className={`h-3.5 w-3.5 shrink-0 ${route.active ? "text-white" : "text-slate-400 group-hover:text-slate-700"}`}
                               />
-                              <span className="truncate">{route.label}</span>
+                              <span className="whitespace-normal leading-snug">{route.label}</span>
                             </div>
                             {route.badge && (
                               <span className="bg-red-500 text-white text-[9px] font-black px-1.5 py-0.2 rounded-full min-w-[16px] text-center ml-1 shrink-0">
@@ -2587,6 +2688,7 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode, showLa
                             {moduleName === "Transport Reporting" && <Truck className="h-4 w-4" />}
                             {moduleName === "Inventory (IMS)" && <Boxes className="h-4 w-4" />}
                             {moduleName === "Help Slip" && <HelpCircle className="h-4 w-4" />}
+                            {moduleName === "Plant System" && <Factory className="h-4 w-4" />}
                           </div>
                           <span className="text-left leading-tight break-words">{moduleName}</span>
                         </div>
@@ -2635,7 +2737,7 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode, showLa
                                     <route.icon
                                       className={`h-3.5 w-3.5 shrink-0 ${route.active ? "text-white" : "text-slate-400 group-hover:text-slate-700"}`}
                                     />
-                                    <span className="truncate">{route.label}</span>
+                                    <span className="whitespace-normal leading-snug">{route.label}</span>
                                   </div>
                                   <div className="flex items-center gap-1.5 shrink-0 ml-1">
                                     {route.badge && (
@@ -2689,7 +2791,7 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode, showLa
                                   <route.icon
                                     className={`h-3.5 w-3.5 shrink-0 ${route.active ? "text-white" : "text-slate-400 group-hover:text-slate-700"}`}
                                   />
-                                  <span className="truncate">{route.label}</span>
+                                  <span className="whitespace-normal leading-snug">{route.label}</span>
                                 </div>
                                 {route.badge && (
                                   <span className="bg-red-500 text-white text-[9px] font-black px-1.5 py-0.2 rounded-full min-w-[16px] text-center ml-1 shrink-0">

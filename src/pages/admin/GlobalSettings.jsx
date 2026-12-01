@@ -430,6 +430,21 @@ const MODULES = [
     pages: ['Dashboard', 'Inventory (IMS)', 'Transactions', 'Re-Orders', 'Reports', 'Masters']
   },
   {
+    id: 'Plant System',
+    name: 'Plant System',
+    pages: [
+      'MIS Dashboard',
+      'Nandan Smelters Pvt Ltd Reports',
+      'Hindustan Iron & Sponge Reports (Sponge)',
+      'Hindustan Iron & Sponge Reports (Billet)',
+      'Hindustan Dhaatu Reports (Sponge)',
+      'Hindustan Dhaatu Reports (Billet)',
+      'Hindustan Dhaatu Reports (Wire Rod)',
+      'Combined Reports (All Plants)',
+      'History (All Plants)'
+    ]
+  },
+  {
     id: 'Global Settings',
     name: 'Global Settings',
     pages: ['Global Settings']

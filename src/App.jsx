@@ -310,6 +310,9 @@ import BilletConsumption from './Hindustan_Billet/src/Consumption';
 import BilletReport from './Hindustan_Billet/src/Billet';
 import BilletMisReport from './Hindustan_Billet/src/MisReport';
 
+// --- Plant-System (Plant Reports & MIS) Import ---
+import PlantReportsApp from './Plant-System/src/App';
+
 // --- MIS System Imports ---
 import { AuthProvider as MisAuthProvider } from './MIS_System/src/contexts/AuthContext';
 import MisDashboard from './MIS_System/src/pages/admin/Dashboard';
@@ -786,6 +789,18 @@ function App() {
                     <Route path="/billet-system/consumption" element={<BilletSystemWrapper><BilletConsumption /></BilletSystemWrapper>} />
                     <Route path="/billet-system/billet" element={<BilletSystemWrapper><BilletReport /></BilletSystemWrapper>} />
                     <Route path="/billet-system/mis-report" element={<BilletSystemWrapper><BilletMisReport /></BilletSystemWrapper>} />
+
+                    {/* --- Plant-System (Plant Reports & MIS) Routes --- */}
+                    <Route path="/plant-reports" element={<Navigate to="/plant-reports/mis" replace />} />
+                    <Route path="/plant-reports/mis" element={<PlantSystemWrapper><PlantReportsApp page="mis" hideNavigation={true} /></PlantSystemWrapper>} />
+                    <Route path="/plant-reports/nandan" element={<PlantSystemWrapper><PlantReportsApp page="nandan" hideNavigation={true} /></PlantSystemWrapper>} />
+                    <Route path="/plant-reports/sponge" element={<PlantSystemWrapper><PlantReportsApp page="sponge" hideNavigation={true} /></PlantSystemWrapper>} />
+                    <Route path="/plant-reports/dhaatu" element={<PlantSystemWrapper><PlantReportsApp page="dhaatu" hideNavigation={true} /></PlantSystemWrapper>} />
+                    <Route path="/plant-reports/wire" element={<PlantSystemWrapper><PlantReportsApp page="wire" hideNavigation={true} /></PlantSystemWrapper>} />
+                    <Route path="/plant-reports/dbillet" element={<PlantSystemWrapper><PlantReportsApp page="dbillet" hideNavigation={true} /></PlantSystemWrapper>} />
+                    <Route path="/plant-reports/billet" element={<PlantSystemWrapper><PlantReportsApp page="billet" hideNavigation={true} /></PlantSystemWrapper>} />
+                    <Route path="/plant-reports/combined" element={<PlantSystemWrapper><PlantReportsApp page="rpt" hideNavigation={true} /></PlantSystemWrapper>} />
+                    <Route path="/plant-reports/history" element={<PlantSystemWrapper><PlantReportsApp page="hst" hideNavigation={true} /></PlantSystemWrapper>} />
 
                     {/* --- MIS Reports Routes --- */}
                     <Route path="/mis-reports" element={<Navigate to="/mis-reports/dashboard" replace />} />
