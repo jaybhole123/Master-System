@@ -28,145 +28,11 @@ import {
 
 const STORAGE_KEY = "coalDispatchV2";
 
-const DUMMY_DISPATCH_DATA = {
-  dos: [
-    {
-      id: "do-101",
-      co: "JAI BHOLE TRADERS",
-      no: "DO/SECL/2026/089",
-      mines: "Gevra OC",
-      grade: "G-11",
-      tot: 2500,
-      vf: "2026-11-01",
-      vt: "2026-12-15",
-      parties: [
-        { id: "allot-1", name: "SHYAM STEEL & POWER LTD", qty: 1200 },
-        { id: "allot-2", name: "BALAJI ENERGY PVT LTD", qty: 800 }
-      ]
-    },
-    {
-      id: "do-102",
-      co: "HINDUSTAN DHAATU LTD",
-      no: "DO/SECL/2026/114",
-      mines: "Dipka Expansion",
-      grade: "G-10",
-      tot: 1800,
-      vf: "2026-11-10",
-      vt: "2026-12-25",
-      parties: [
-        { id: "allot-3", name: "MAHAMAYA SPONGE IRON LTD", qty: 1000 },
-        { id: "allot-4", name: "RAIPUR POWER & ISPAT", qty: 500 }
-      ]
-    },
-    {
-      id: "do-103",
-      co: "NANDAN SMELTERS PVT LTD",
-      no: "DO/SECL/2026/205",
-      mines: "Kusmunda OC",
-      grade: "G-13",
-      tot: 3000,
-      vf: "2026-11-20",
-      vt: "2026-12-30",
-      parties: [
-        { id: "allot-5", name: "SHREE BAJRANG POWER & ISPAT", qty: 1500 }
-      ]
-    }
-  ],
-  trucks: [
-    {
-      id: "trk-1",
-      did: "do-101",
-      pid: "allot-1",
-      no: "CG-04-NX-1122",
-      driver: "Bhole Roadlines",
-      tp: "TP-98231",
-      fromLoc: "Gevra OC",
-      toLoc: "Siltara Plant",
-      freight: 480,
-      date: "2026-11-25",
-      qty: 35.5,
-      done: true
-    },
-    {
-      id: "trk-2",
-      did: "do-101",
-      pid: "allot-1",
-      no: "CG-07-AL-4455",
-      driver: "Choudhary Transport",
-      tp: "TP-98245",
-      fromLoc: "Gevra OC",
-      toLoc: "Siltara Plant",
-      freight: 480,
-      date: "2026-11-26",
-      qty: 38.2,
-      done: true
-    },
-    {
-      id: "trk-3",
-      did: "do-101",
-      pid: "allot-2",
-      no: "CG-04-JB-9900",
-      driver: "Bhole Roadlines",
-      tp: "TP-98310",
-      fromLoc: "Gevra OC",
-      toLoc: "Urla Yard",
-      freight: 450,
-      date: "2026-11-27",
-      qty: 34.8,
-      done: false
-    },
-    {
-      id: "trk-4",
-      did: "do-102",
-      pid: "allot-3",
-      no: "CG-10-BK-7788",
-      driver: "Maa Durga Logistics",
-      tp: "TP-98402",
-      fromLoc: "Dipka OC",
-      toLoc: "Mandir Hasaud",
-      freight: 510,
-      date: "2026-11-28",
-      qty: 36.4,
-      done: true
-    },
-    {
-      id: "trk-5",
-      did: "do-102",
-      pid: "allot-4",
-      no: "CG-04-MK-1234",
-      driver: "Bhole Roadlines",
-      tp: "TP-98450",
-      fromLoc: "Dipka OC",
-      toLoc: "Siltara Yard",
-      freight: 490,
-      date: "2026-11-29",
-      qty: 37.1,
-      done: false
-    },
-    {
-      id: "trk-6",
-      did: "do-103",
-      pid: "allot-5",
-      no: "CG-12-TR-5566",
-      driver: "National Roadways",
-      tp: "TP-98511",
-      fromLoc: "Kusmunda OC",
-      toLoc: "Tilda Plant",
-      freight: 530,
-      date: "2026-11-30",
-      qty: 39.0,
-      done: false
-    }
-  ],
-  act: "do-101",
-  nid: 100
-};
-
 const defaultState = () => ({
-  dos: DUMMY_DISPATCH_DATA.dos,
-  trucks: DUMMY_DISPATCH_DATA.trucks,
-  act: "do-101",
-  nid: 100
+  dos: [],
+  trucks: [],
+  act: 0,
+  nid: 10
 });
 
 class DispatchErrorBoundary extends React.Component {
@@ -331,10 +197,13 @@ function DispatchPageContent() {
       }
       setDbTruckEntries(truckData || []);
 
-      // If DB has 0 DOs and 0 trucks, load rich dummy testing data
+      // If DB queries succeeded, the database is the Single Source of Truth
+      // If DB has 0 DOs and 0 trucks, clear stale localStorage cache so UI shows empty state
       if ((!doData || doData.length === 0) && (!truckData || truckData.length === 0)) {
-        setStore(defaultState());
-        return;
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+          localStorage.removeItem("coalDispatchV1");
+        } catch (e) {}
       }
 
       setStore((prev) => {
