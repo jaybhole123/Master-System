@@ -322,6 +322,10 @@ export default function ChatWidget() {
   const clearChat = () => { abortRef.current?.abort(); setMessages([]); };
   const onKeyDown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } };
 
+  if (readUser().role.trim().toLowerCase() !== "superadmin") {
+    return null;
+  }
+
   return (
     <div className="fixed bottom-5 right-5 z-[9999] print:hidden">
       <style>{`
