@@ -1643,7 +1643,11 @@ const RentMaster = () => {
                       {historyData.map((item, index) => (
                         <tr key={item.id} className="hover:bg-slate-50/50">
                           <td className="px-3 py-3 whitespace-nowrap text-xs font-bold text-slate-400 text-center">{index + 1}</td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-700">{item.month}</td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-700">
+                            {/\d{4}/.test(item.month || '')
+                              ? item.month
+                              : `${item.month} ${(item.due_date_end || item.due_date_start || item.received_date) ? new Date(item.due_date_end || item.due_date_start || item.received_date).getFullYear() : new Date().getFullYear()}`}
+                          </td>
                           <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-700">{item.property}</td>
                           <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-700">{item.tenant}</td>
                           <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-900">₹{item.rent}</td>

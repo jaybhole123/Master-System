@@ -1163,15 +1163,17 @@ const MonthlyTracker = () => {
                         {/* Month */}
                         <td className="py-2.5 px-3 font-semibold text-slate-700 whitespace-nowrap">
                           <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-bold text-[11px] whitespace-nowrap">
-                            {record.month}
+                            {/\d{4}/.test(record.month || '')
+                              ? record.month
+                              : `${record.month} ${record.plannedDate ? new Date(record.plannedDate).getFullYear() : new Date().getFullYear()}`}
                           </span>
                         </td>
 
                         {/* Property */}
-                        <td className="py-2.5 px-3 min-w-[130px] max-w-[200px]">
+                        <td className="py-2.5 px-3 min-w-[180px]">
                           <div className="font-extrabold text-slate-900 flex items-center gap-1.5 leading-snug">
                             <Building2 className="h-3.5 w-3.5 text-red-500 shrink-0 self-start mt-0.5" />
-                            <span className="break-words line-clamp-2">{record.property}</span>
+                            <span className="whitespace-normal break-words">{record.property}</span>
                           </div>
                         </td>
 
