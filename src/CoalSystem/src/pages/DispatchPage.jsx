@@ -333,8 +333,9 @@ function DispatchPageContent() {
           });
 
           const dateStr = parseExcelDateStr(norm["date"] || norm["dispatch date"]);
-          const doParty = String(norm["do party"] || norm["do party name"] || "").trim();
+          const doParty = String(norm["do name"] || norm["do party"] || norm["do party name"] || "").trim();
           const doNo = String(norm["do no."] || norm["do no"] || "").trim();
+          const transporterName = String(norm["transporter name"] || norm["transpor5er name"] || norm["transporter"] || "").trim();
           const tpNo = String(norm["tp no."] || norm["tp no"] || "").trim();
           const truckNo = String(norm["truck number"] || norm["truck no."] || norm["truck no"] || "").trim().toUpperCase();
           const netWt = parseFloat(norm["net qty."] || norm["net qty"] || norm["net wt (mt)"] || norm["net wt"] || 0) || 0;
@@ -389,6 +390,7 @@ function DispatchPageContent() {
             date: dateStr,
             doParty: doParty || matchedDO?.co || "-",
             doNo,
+            transporterName,
             tpNo,
             truckNo,
             netWt,
@@ -428,7 +430,7 @@ function DispatchPageContent() {
           do_id: r.doId,
           party_id: r.partyId,
           truck_no: r.truckNo,
-          transporter_name: "",
+          transporter_name: r.transporterName || "",
           tp_no: r.tpNo,
           route_from: r.routeFrom,
           route_to: r.routeTo,
@@ -3607,38 +3609,6 @@ function DispatchPageContent() {
 
               {/* Action Buttons Group with generous spacing */}
               <div className="flex items-center gap-2 flex-wrap">
-                <button
-                  onClick={() => {
-                    const sampleDO = currentDO?.no || "3330091570";
-                    const sampleDOParty = currentDO?.co || "JAI BHOLE TRADERS";
-                    const sampleParty = currentDO?.parties?.[0]?.name || "SHYAM STEEL & POWER LTD";
-                    const sampleMines = currentDO?.mines || "GEVRA";
-                    const todayStr = new Date().toISOString().split("T")[0];
-                    const rows = [
-                      {
-                        "DATE": todayStr,
-                        "DO PARTY": sampleDOParty,
-                        "DO NO.": sampleDO,
-                        "TP NO.": "TP-98231",
-                        "Route From": sampleMines,
-                        "Route To": "Siltara Plant",
-                        "Freight Rate": 480,
-                        "TRUCK NUMBER": "CG-04-NX-1122",
-                        "NET QTY.": 35.5,
-                        "RECEIVER PARTY NAME": sampleParty
-                      }
-                    ];
-                    const ws = XLSX.utils.json_to_sheet(rows);
-                    const wb = XLSX.utils.book_new();
-                    XLSX.utils.book_append_sheet(wb, ws, "Truck_Bulk_Template");
-                    XLSX.writeFile(wb, "Truck_Dispatch_Bulk_Template.xlsx");
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-300 transition-all shadow-2xs active:scale-95 cursor-pointer"
-                  title="Download Sample Excel Template for Bulk Truck Entry"
-                >
-                  <Download className="w-3.5 h-3.5 text-sky-600" />
-                  <span>Sample Excel</span>
-                </button>
                 {canWrite && (
                   <>
                     <input
@@ -3821,12 +3791,12 @@ function DispatchPageContent() {
                   </th>
                   <th className="py-3.5 px-4 w-12 whitespace-nowrap">#</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">Date</th>
-                  <th className="py-3.5 px-4 whitespace-nowrap">DO Party</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">DO Name</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">DO No.</th>
-                  <th className="py-3.5 px-4 whitespace-nowrap">TP No.</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">Transporter Name</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">Route From</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">Route To</th>
-                  <th className="py-3.5 px-4 text-right whitespace-nowrap">Freight Rate</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">TP No.</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">Truck Number</th>
                   <th className="py-3.5 px-4 text-right whitespace-nowrap">Net Qty.</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">Receiver Party Name</th>
@@ -3860,12 +3830,10 @@ function DispatchPageContent() {
                         <td className="py-3.5 px-4 text-slate-600 font-medium whitespace-nowrap">{formatDate(t.date)}</td>
                         <td className="py-3.5 px-4 font-bold text-slate-800 whitespace-nowrap">{truckDO?.co || "-"}</td>
                         <td className="py-3.5 px-4 text-slate-600 font-medium whitespace-nowrap">{getDOName(truckDO)}</td>
-                        <td className="py-3.5 px-4 text-slate-600 font-medium whitespace-nowrap">{t.tp || "-"}</td>
+                        <td className="py-3.5 px-4 text-slate-700 font-medium whitespace-nowrap">{t.driver || "-"}</td>
                         <td className="py-3.5 px-4 text-slate-700 font-semibold whitespace-nowrap">{t.fromLoc || "-"}</td>
                         <td className="py-3.5 px-4 text-slate-700 font-semibold whitespace-nowrap">{t.toLoc || "-"}</td>
-                        <td className="py-3.5 px-4 text-right font-semibold text-slate-800 whitespace-nowrap">
-                          {t.freight ? `₹${formatNumber(t.freight)}` : "-"}
-                        </td>
+                        <td className="py-3.5 px-4 text-slate-600 font-medium whitespace-nowrap">{t.tp || "-"}</td>
                         <td className="py-3.5 px-4 font-bold text-slate-900 text-sm whitespace-nowrap">{t.no}</td>
                         <td className="py-3.5 px-4 text-right font-bold text-slate-900 text-[14px] whitespace-nowrap">{formatNumber(t.qty)}</td>
                         <td className="py-3.5 px-4 font-bold text-slate-900 whitespace-nowrap">
@@ -4134,57 +4102,6 @@ function DispatchPageContent() {
                   className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-200 w-44"
                 />
 
-                <button
-                  onClick={() => {
-                    const sampleDO = currentDO?.no || "3330091570";
-                    const sampleDOParty = currentDO?.co || "JAI BHOLE TRADERS";
-                    const sampleParty = currentDO?.parties?.[0]?.name || "SHYAM STEEL & POWER LTD";
-                    const sampleMines = currentDO?.mines || "GEVRA";
-                    const todayStr = new Date().toISOString().split("T")[0];
-                    const rows = [
-                      {
-                        "DATE": todayStr,
-                        "DO PARTY": sampleDOParty,
-                        "DO NO.": sampleDO,
-                        "TP NO.": "TP-98231",
-                        "Route From": sampleMines,
-                        "Route To": "Siltara Plant",
-                        "Freight Rate": 480,
-                        "TRUCK NUMBER": "CG-04-NX-1122",
-                        "NET QTY.": 35.5,
-                        "RECEIVER PARTY NAME": sampleParty
-                      }
-                    ];
-                    const ws = XLSX.utils.json_to_sheet(rows);
-                    const wb = XLSX.utils.book_new();
-                    XLSX.utils.book_append_sheet(wb, ws, "Truck_Bulk_Template");
-                    XLSX.writeFile(wb, "Truck_Dispatch_Bulk_Template.xlsx");
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-300 transition-all shadow-2xs active:scale-95 cursor-pointer"
-                  title="Download Sample Excel Template for Bulk Truck Entry"
-                >
-                  <Download className="w-3.5 h-3.5 text-sky-600" />
-                  <span>Sample Excel</span>
-                </button>
-                {canWrite && (
-                  <>
-                    <input
-                      ref={bulkFileInputRef}
-                      type="file"
-                      accept=".xlsx,.xls,.csv"
-                      onChange={handleBulkExcelSelect}
-                      className="hidden"
-                    />
-                    <button
-                      onClick={() => bulkFileInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-300 transition-all shadow-2xs active:scale-95 cursor-pointer"
-                      title="Upload Bulk Truck Dispatch Excel"
-                    >
-                      <Upload className="w-3.5 h-3.5 text-indigo-600" />
-                      <span>Bulk Upload</span>
-                    </button>
-                  </>
-                )}
                 <button
                   onClick={exportTruckDispatchExcel}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 transition-all shadow-2xs cursor-pointer"
@@ -7048,12 +6965,12 @@ function DispatchPageContent() {
                       <th className="py-2 px-3">#</th>
                       <th className="py-2 px-3">Status</th>
                       <th className="py-2 px-3">Date</th>
-                      <th className="py-2 px-3">DO Party</th>
+                      <th className="py-2 px-3">DO Name</th>
                       <th className="py-2 px-3">DO No.</th>
-                      <th className="py-2 px-3">TP No.</th>
+                      <th className="py-2 px-3">Transporter Name</th>
                       <th className="py-2 px-3">Route From</th>
                       <th className="py-2 px-3">Route To</th>
-                      <th className="py-2 px-3 text-right">Freight Rate</th>
+                      <th className="py-2 px-3">TP No.</th>
                       <th className="py-2 px-3">Truck Number</th>
                       <th className="py-2 px-3 text-right">Net Qty.</th>
                       <th className="py-2 px-3">Receiver Party Name</th>
@@ -7077,10 +6994,10 @@ function DispatchPageContent() {
                         <td className="py-2 px-3">{r.date || "-"}</td>
                         <td className="py-2 px-3 font-semibold">{r.doParty || "-"}</td>
                         <td className="py-2 px-3 font-semibold">{r.doNo || "-"}</td>
-                        <td className="py-2 px-3">{r.tpNo || "-"}</td>
+                        <td className="py-2 px-3">{r.transporterName || "-"}</td>
                         <td className="py-2 px-3">{r.routeFrom || "-"}</td>
                         <td className="py-2 px-3">{r.routeTo || "-"}</td>
-                        <td className="py-2 px-3 text-right">{r.freightRate ? `₹${formatNumber(r.freightRate)}` : "-"}</td>
+                        <td className="py-2 px-3">{r.tpNo || "-"}</td>
                         <td className="py-2 px-3 font-bold">{r.truckNo || "-"}</td>
                         <td className="py-2 px-3 text-right font-bold">{formatNumber(r.netWt)}</td>
                         <td className="py-2 px-3 font-semibold">{r.receiverParty || "-"}</td>
