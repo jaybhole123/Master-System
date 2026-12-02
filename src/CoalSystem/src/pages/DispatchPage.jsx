@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import supabase from "../../../SupabaseClient";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import * as XLSX from "xlsx";
 import { exportToExcel, exportToPDF } from "../utils/exportHelpers";
 import { usePagePermission } from "../../../hooks/usePagePermission";
 import {
@@ -23,7 +24,8 @@ import {
   ChevronDown,
   Clock,
   FileSpreadsheet,
-  FileText
+  FileText,
+  Upload
 } from "lucide-react";
 
 const STORAGE_KEY = "coalDispatchV2";
@@ -112,6 +114,13 @@ function DispatchPageContent() {
   const [reportSearch, setReportSearch] = useState("");
   const [reportDateFrom, setReportDateFrom] = useState("");
   const [reportDateTo, setReportDateTo] = useState("");
+  const bulkFileInputRef = useRef(null);
+  const [bulkModal, setBulkModal] = useState({
+    isOpen: false,
+    fileName: "",
+    rows: [],
+    isSaving: false
+  });
 
   // Modal State
   const [modalConfig, setModalConfig] = useState({
@@ -275,6 +284,174 @@ function DispatchPageContent() {
   const formatDate = (val) => {
     if (!val) return "-";
     return val.split("-").reverse().join("-");
+  };
+
+  const parseExcelDateStr = (val) => {
+    if (!val) return "";
+    if (typeof val === "number") {
+      const utcDays = Math.floor(val - 25569);
+      const d = new Date(utcDays * 86400 * 1000);
+      return isNaN(d.getTime()) ? "" : d.toISOString().split("T")[0];
+    }
+    const s = String(val).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const ddmmyyyy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+    if (ddmmyyyy) {
+      const [, dd, mm, yyyy] = ddmmyyyy;
+      return `${yyyy}-${mm.padStart(2, "0")}-${dd.padStart(2, "0")}`;
+    }
+    const parsed = new Date(s);
+    return isNaN(parsed.getTime()) ? "" : parsed.toISOString().split("T")[0];
+  };
+
+  const handleBulkExcelSelect = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const wb = XLSX.read(new Uint8Array(evt.target.result), { type: "array" });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const rawRows = XLSX.utils.sheet_to_json(ws, { defval: "" });
+        if (!rawRows.length) {
+          alert("Excel file is empty!");
+          return;
+        }
+
+        const existingTPs = new Set(
+          (store?.trucks || []).map((t) => (t.tp || "").trim().toLowerCase()).filter(Boolean)
+        );
+        const seenTPsInFile = new Set();
+        const usedQtyByParty = new Map();
+
+        const validated = rawRows.map((raw, idx) => {
+          const norm = {};
+          Object.keys(raw).forEach((k) => {
+            norm[k.trim().toLowerCase()] = raw[k];
+          });
+
+          const dateStr = parseExcelDateStr(norm["date"] || norm["dispatch date"]);
+          const doParty = String(norm["do party"] || norm["do party name"] || "").trim();
+          const doNo = String(norm["do no."] || norm["do no"] || "").trim();
+          const tpNo = String(norm["tp no."] || norm["tp no"] || "").trim();
+          const truckNo = String(norm["truck number"] || norm["truck no."] || norm["truck no"] || "").trim().toUpperCase();
+          const netWt = parseFloat(norm["net qty."] || norm["net qty"] || norm["net wt (mt)"] || norm["net wt"] || 0) || 0;
+          const receiverParty = String(norm["receiver party name"] || norm["receiver party"] || "").trim();
+          const routeFrom = String(norm["route from"] || "").trim();
+          const routeTo = String(norm["route to"] || "").trim();
+          const freightRate = parseFloat(norm["freight rate"] || norm["freight"] || 0) || 0;
+
+          const errors = [];
+          if (!dateStr) errors.push("Invalid/Missing Date");
+          if (!doNo) errors.push("Missing DO No.");
+          if (!truckNo) errors.push("Missing Truck No.");
+          if (netWt <= 0) errors.push("Net Qty must be > 0");
+          if (!receiverParty) errors.push("Missing Receiver Party");
+
+          const matchedDO = (store?.dos || []).find(
+            (d) => String(d.no || "").trim().toLowerCase() === doNo.toLowerCase()
+          );
+          if (doNo && !matchedDO) errors.push(`DO "${doNo}" not found`);
+
+          let matchedParty = null;
+          if (matchedDO && receiverParty) {
+            matchedParty = (matchedDO.parties || []).find(
+              (p) => String(p.name || "").trim().toLowerCase() === receiverParty.toLowerCase()
+            );
+            if (!matchedParty) errors.push(`Party not allotted in DO`);
+          }
+
+          if (tpNo) {
+            const tpKey = tpNo.toLowerCase();
+            if (existingTPs.has(tpKey) || seenTPsInFile.has(tpKey)) {
+              errors.push(`Duplicate TP "${tpNo}"`);
+            } else {
+              seenTPsInFile.add(tpKey);
+            }
+          }
+
+          if (matchedDO && matchedParty && netWt > 0) {
+            const pKey = `${matchedDO.id}|${matchedParty.id}`;
+            const alreadyDisp = getPartyDispatched(matchedParty.id);
+            const fileUsed = usedQtyByParty.get(pKey) || 0;
+            const remBal = (matchedParty.qty || 0) - alreadyDisp - fileUsed;
+            if (netWt > remBal + 0.001) {
+              errors.push(`Exceeds balance (${formatNumber(Math.max(0, remBal))} MT left)`);
+            } else {
+              usedQtyByParty.set(pKey, fileUsed + netWt);
+            }
+          }
+
+          return {
+            rowNum: idx + 1,
+            date: dateStr,
+            doParty: doParty || matchedDO?.co || "-",
+            doNo,
+            tpNo,
+            truckNo,
+            netWt,
+            receiverParty,
+            routeFrom: routeFrom || matchedDO?.mines || "",
+            routeTo,
+            freightRate,
+            doId: matchedDO?.id || null,
+            partyId: matchedParty?.id || null,
+            valid: errors.length === 0,
+            errorMsg: errors.join(", ")
+          };
+        });
+
+        setBulkModal({
+          isOpen: true,
+          fileName: file.name,
+          rows: validated,
+          isSaving: false
+        });
+      } catch (err) {
+        console.error("Excel parse error:", err);
+        alert("Could not read Excel file: " + err.message);
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  };
+
+  const handleBulkExcelSave = async () => {
+    const validRows = bulkModal.rows.filter((r) => r.valid);
+    if (!validRows.length) return;
+    setBulkModal((prev) => ({ ...prev, isSaving: true }));
+
+    try {
+      if (supabase) {
+        const payload = validRows.map((r) => ({
+          do_id: r.doId,
+          party_id: r.partyId,
+          truck_no: r.truckNo,
+          transporter_name: "",
+          tp_no: r.tpNo,
+          route_from: r.routeFrom,
+          route_to: r.routeTo,
+          freight_rate: r.freightRate,
+          dispatch_date: r.date,
+          net_wt: r.netWt,
+          done: false
+        }));
+
+        const { error } = await supabase.from("dispatch_truck_entries").insert(payload);
+        if (error) {
+          alert("Bulk insert failed: " + error.message);
+          setBulkModal((prev) => ({ ...prev, isSaving: false }));
+          return;
+        }
+        await fetchDOMasterFromDB();
+      }
+      setBulkModal({ isOpen: false, fileName: "", rows: [], isSaving: false });
+    } catch (err) {
+      console.error("Bulk save error:", err);
+      alert("Error saving bulk entries: " + err.message);
+      setBulkModal((prev) => ({ ...prev, isSaving: false }));
+    }
   };
 
   const getExpiryDetails = (validTo, validFrom) => {
@@ -3431,6 +3608,57 @@ function DispatchPageContent() {
               {/* Action Buttons Group with generous spacing */}
               <div className="flex items-center gap-2 flex-wrap">
                 <button
+                  onClick={() => {
+                    const sampleDO = currentDO?.no || "3330091570";
+                    const sampleDOParty = currentDO?.co || "JAI BHOLE TRADERS";
+                    const sampleParty = currentDO?.parties?.[0]?.name || "SHYAM STEEL & POWER LTD";
+                    const sampleMines = currentDO?.mines || "GEVRA";
+                    const todayStr = new Date().toISOString().split("T")[0];
+                    const rows = [
+                      {
+                        "DATE": todayStr,
+                        "DO PARTY": sampleDOParty,
+                        "DO NO.": sampleDO,
+                        "TP NO.": "TP-98231",
+                        "Route From": sampleMines,
+                        "Route To": "Siltara Plant",
+                        "Freight Rate": 480,
+                        "TRUCK NUMBER": "CG-04-NX-1122",
+                        "NET QTY.": 35.5,
+                        "RECEIVER PARTY NAME": sampleParty
+                      }
+                    ];
+                    const ws = XLSX.utils.json_to_sheet(rows);
+                    const wb = XLSX.utils.book_new();
+                    XLSX.utils.book_append_sheet(wb, ws, "Truck_Bulk_Template");
+                    XLSX.writeFile(wb, "Truck_Dispatch_Bulk_Template.xlsx");
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-300 transition-all shadow-2xs active:scale-95 cursor-pointer"
+                  title="Download Sample Excel Template for Bulk Truck Entry"
+                >
+                  <Download className="w-3.5 h-3.5 text-sky-600" />
+                  <span>Sample Excel</span>
+                </button>
+                {canWrite && (
+                  <>
+                    <input
+                      ref={bulkFileInputRef}
+                      type="file"
+                      accept=".xlsx,.xls,.csv"
+                      onChange={handleBulkExcelSelect}
+                      className="hidden"
+                    />
+                    <button
+                      onClick={() => bulkFileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-300 transition-all shadow-2xs active:scale-95 cursor-pointer"
+                      title="Upload Bulk Truck Dispatch Excel"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>Bulk Upload</span>
+                    </button>
+                  </>
+                )}
+                <button
                   onClick={exportTruckDispatchExcel}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 transition-all shadow-2xs active:scale-95 cursor-pointer"
                   title="Download Excel"
@@ -3593,16 +3821,16 @@ function DispatchPageContent() {
                   </th>
                   <th className="py-3.5 px-4 w-12 whitespace-nowrap">#</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">Date</th>
-                  <th className="py-3.5 px-4 whitespace-nowrap">DO Party Name</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">DO Party</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">DO No.</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">TP No.</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">Route From</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">Route To</th>
+                  <th className="py-3.5 px-4 text-right whitespace-nowrap">Freight Rate</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">Truck Number</th>
+                  <th className="py-3.5 px-4 text-right whitespace-nowrap">Net Qty.</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">Receiver Party Name</th>
                   <th className="py-3.5 px-4 text-center whitespace-nowrap">Expiry Status</th>
-                  <th className="py-3.5 px-4 whitespace-nowrap">Truck No.</th>
-                  <th className="py-3.5 px-4 whitespace-nowrap">Transporter / Lifter Name</th>
-                  <th className="py-3.5 px-4 whitespace-nowrap">TP No.</th>
-                  <th className="py-3.5 px-4 whitespace-nowrap">Route (From - To)</th>
-                  <th className="py-3.5 px-4 text-right whitespace-nowrap">Freight Rate (₹)</th>
-                  <th className="py-3.5 px-4 text-right whitespace-nowrap">Net Wt (MT)</th>
                   <th className="py-3.5 px-4 text-center w-16 whitespace-nowrap">View</th>
                   <th className="py-3.5 px-4 text-right w-44 whitespace-nowrap">Actions</th>
                 </tr>
@@ -3632,6 +3860,14 @@ function DispatchPageContent() {
                         <td className="py-3.5 px-4 text-slate-600 font-medium whitespace-nowrap">{formatDate(t.date)}</td>
                         <td className="py-3.5 px-4 font-bold text-slate-800 whitespace-nowrap">{truckDO?.co || "-"}</td>
                         <td className="py-3.5 px-4 text-slate-600 font-medium whitespace-nowrap">{getDOName(truckDO)}</td>
+                        <td className="py-3.5 px-4 text-slate-600 font-medium whitespace-nowrap">{t.tp || "-"}</td>
+                        <td className="py-3.5 px-4 text-slate-700 font-semibold whitespace-nowrap">{t.fromLoc || "-"}</td>
+                        <td className="py-3.5 px-4 text-slate-700 font-semibold whitespace-nowrap">{t.toLoc || "-"}</td>
+                        <td className="py-3.5 px-4 text-right font-semibold text-slate-800 whitespace-nowrap">
+                          {t.freight ? `₹${formatNumber(t.freight)}` : "-"}
+                        </td>
+                        <td className="py-3.5 px-4 font-bold text-slate-900 text-sm whitespace-nowrap">{t.no}</td>
+                        <td className="py-3.5 px-4 text-right font-bold text-slate-900 text-[14px] whitespace-nowrap">{formatNumber(t.qty)}</td>
                         <td className="py-3.5 px-4 font-bold text-slate-900 whitespace-nowrap">
                           <div className="flex items-center gap-1.5">
                             <span>{party ? party.name : "-"}</span>
@@ -3654,20 +3890,6 @@ function DispatchPageContent() {
                             {expiry.text}
                           </span>
                         </td>
-                        <td className="py-3.5 px-4 font-bold text-slate-900 text-sm whitespace-nowrap">{t.no}</td>
-                        <td className="py-3.5 px-4 text-slate-700 font-medium whitespace-nowrap">{t.driver || "-"}</td>
-                        <td className="py-3.5 px-4 text-slate-600 font-medium whitespace-nowrap">{t.tp || "-"}</td>
-                        <td className="py-3.5 px-4 text-slate-700 font-semibold whitespace-nowrap">
-                          {t.fromLoc || t.toLoc ? (
-                            <span>{t.fromLoc || "-"} <span className="text-red-500 font-bold">→</span> {t.toLoc || "-"}</span>
-                          ) : (
-                            <span className="text-slate-400 font-normal">-</span>
-                          )}
-                        </td>
-                        <td className="py-3.5 px-4 text-right font-semibold text-slate-800 whitespace-nowrap">
-                          {t.freight ? `₹${formatNumber(t.freight)}` : "-"}
-                        </td>
-                        <td className="py-3.5 px-4 text-right font-bold text-slate-900 text-[14px] whitespace-nowrap">{formatNumber(t.qty)}</td>
                         <td className="py-3.5 px-4 text-center whitespace-nowrap">
                           <button
                             onClick={() => openViewTruck(t.id)}
@@ -3733,12 +3955,11 @@ function DispatchPageContent() {
                 <tfoot>
                   <tr className="bg-red-50/80 font-bold text-xs sm:text-[13px] text-[#8f0009] border-t border-red-200 whitespace-nowrap">
                     <td className="py-3.5 px-4 whitespace-nowrap"></td>
-                    <td colSpan={11} className="py-3.5 px-4 whitespace-nowrap">
+                    <td colSpan={9} className="py-3.5 px-4 whitespace-nowrap">
                       Total
                     </td>
                     <td className="py-3.5 px-4 text-right">{formatNumber(trucksTotalWeight)}</td>
-                    <td className="py-3.5 px-4"></td>
-                    <td className="py-3.5 px-4"></td>
+                    <td colSpan={4} className="py-3.5 px-4"></td>
                   </tr>
                 </tfoot>
               )}
@@ -3913,6 +4134,57 @@ function DispatchPageContent() {
                   className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-200 w-44"
                 />
 
+                <button
+                  onClick={() => {
+                    const sampleDO = currentDO?.no || "3330091570";
+                    const sampleDOParty = currentDO?.co || "JAI BHOLE TRADERS";
+                    const sampleParty = currentDO?.parties?.[0]?.name || "SHYAM STEEL & POWER LTD";
+                    const sampleMines = currentDO?.mines || "GEVRA";
+                    const todayStr = new Date().toISOString().split("T")[0];
+                    const rows = [
+                      {
+                        "DATE": todayStr,
+                        "DO PARTY": sampleDOParty,
+                        "DO NO.": sampleDO,
+                        "TP NO.": "TP-98231",
+                        "Route From": sampleMines,
+                        "Route To": "Siltara Plant",
+                        "Freight Rate": 480,
+                        "TRUCK NUMBER": "CG-04-NX-1122",
+                        "NET QTY.": 35.5,
+                        "RECEIVER PARTY NAME": sampleParty
+                      }
+                    ];
+                    const ws = XLSX.utils.json_to_sheet(rows);
+                    const wb = XLSX.utils.book_new();
+                    XLSX.utils.book_append_sheet(wb, ws, "Truck_Bulk_Template");
+                    XLSX.writeFile(wb, "Truck_Dispatch_Bulk_Template.xlsx");
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-300 transition-all shadow-2xs active:scale-95 cursor-pointer"
+                  title="Download Sample Excel Template for Bulk Truck Entry"
+                >
+                  <Download className="w-3.5 h-3.5 text-sky-600" />
+                  <span>Sample Excel</span>
+                </button>
+                {canWrite && (
+                  <>
+                    <input
+                      ref={bulkFileInputRef}
+                      type="file"
+                      accept=".xlsx,.xls,.csv"
+                      onChange={handleBulkExcelSelect}
+                      className="hidden"
+                    />
+                    <button
+                      onClick={() => bulkFileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-300 transition-all shadow-2xs active:scale-95 cursor-pointer"
+                      title="Upload Bulk Truck Dispatch Excel"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>Bulk Upload</span>
+                    </button>
+                  </>
+                )}
                 <button
                   onClick={exportTruckDispatchExcel}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 transition-all shadow-2xs cursor-pointer"
@@ -6722,6 +6994,122 @@ function DispatchPageContent() {
           </div>
         </div>
       )}
+
+      {/* Bulk Excel Upload Preview Modal */}
+      {bulkModal.isOpen && (() => {
+        const validCount = bulkModal.rows.filter((r) => r.valid).length;
+        const invalidCount = bulkModal.rows.length - validCount;
+        return (
+          <div
+            className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-fadeIn"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !bulkModal.isSaving) {
+                setBulkModal({ isOpen: false, fileName: "", rows: [], isSaving: false });
+              }
+            }}
+          >
+            <div className="bg-white rounded-2xl w-full max-w-6xl max-h-[90vh] shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-scaleUp">
+              <div className="px-5 py-3.5 bg-gradient-to-r from-[#700007] via-[#b91c1c] to-[#dc2626] text-white flex items-center justify-between shrink-0">
+                <div>
+                  <h3 className="font-bold text-base tracking-tight">Bulk Truck Dispatch Preview</h3>
+                  <p className="text-[11px] text-red-100">
+                    File: <b>{bulkModal.fileName}</b> · Total: {bulkModal.rows.length} rows
+                  </p>
+                </div>
+                <button
+                  disabled={bulkModal.isSaving}
+                  onClick={() => setBulkModal({ isOpen: false, fileName: "", rows: [], isSaving: false })}
+                  className="w-7 h-7 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="px-5 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap text-xs">
+                <div className="flex items-center gap-2">
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold">
+                    ✓ Valid: {validCount}
+                  </span>
+                  {invalidCount > 0 && (
+                    <span className="px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 font-bold">
+                      ✕ Invalid / Restricted: {invalidCount}
+                    </span>
+                  )}
+                </div>
+                <span className="text-[11px] text-slate-500">
+                  Only valid rows will be saved to database.
+                </span>
+              </div>
+
+              <div className="flex-1 overflow-auto p-4">
+                <table className="w-full text-left border-collapse text-xs min-w-max">
+                  <thead>
+                    <tr className="bg-slate-100 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase">
+                      <th className="py-2 px-3">#</th>
+                      <th className="py-2 px-3">Status</th>
+                      <th className="py-2 px-3">Date</th>
+                      <th className="py-2 px-3">DO Party</th>
+                      <th className="py-2 px-3">DO No.</th>
+                      <th className="py-2 px-3">TP No.</th>
+                      <th className="py-2 px-3">Route From</th>
+                      <th className="py-2 px-3">Route To</th>
+                      <th className="py-2 px-3 text-right">Freight Rate</th>
+                      <th className="py-2 px-3">Truck Number</th>
+                      <th className="py-2 px-3 text-right">Net Qty.</th>
+                      <th className="py-2 px-3">Receiver Party Name</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {bulkModal.rows.map((r) => (
+                      <tr key={r.rowNum} className={r.valid ? "bg-white hover:bg-emerald-50/30" : "bg-rose-50/60"}>
+                        <td className="py-2 px-3 text-slate-400 font-medium">{r.rowNum}</td>
+                        <td className="py-2 px-3">
+                          {r.valid ? (
+                            <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">
+                              Valid
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-bold text-[10px]">
+                              {r.errorMsg}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2 px-3">{r.date || "-"}</td>
+                        <td className="py-2 px-3 font-semibold">{r.doParty || "-"}</td>
+                        <td className="py-2 px-3 font-semibold">{r.doNo || "-"}</td>
+                        <td className="py-2 px-3">{r.tpNo || "-"}</td>
+                        <td className="py-2 px-3">{r.routeFrom || "-"}</td>
+                        <td className="py-2 px-3">{r.routeTo || "-"}</td>
+                        <td className="py-2 px-3 text-right">{r.freightRate ? `₹${formatNumber(r.freightRate)}` : "-"}</td>
+                        <td className="py-2 px-3 font-bold">{r.truckNo || "-"}</td>
+                        <td className="py-2 px-3 text-right font-bold">{formatNumber(r.netWt)}</td>
+                        <td className="py-2 px-3 font-semibold">{r.receiverParty || "-"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2 shrink-0">
+                <button
+                  disabled={bulkModal.isSaving}
+                  onClick={() => setBulkModal({ isOpen: false, fileName: "", rows: [], isSaving: false })}
+                  className="px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  disabled={bulkModal.isSaving || validCount === 0}
+                  onClick={handleBulkExcelSave}
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#dc2626] to-[#ef4444] text-white text-xs font-bold shadow-xs hover:brightness-105 disabled:opacity-40 cursor-pointer"
+                >
+                  {bulkModal.isSaving ? "Saving..." : `Save ${validCount} Valid Entries`}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Quick Add Popup Modal (Professional Prompt Replacement) */}
       {quickAddModal.isOpen && (
