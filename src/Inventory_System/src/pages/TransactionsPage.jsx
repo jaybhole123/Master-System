@@ -6,6 +6,7 @@ import { fmt, inr, dfmt, SvgIcon, IC } from '../utils/helpers';
 import TransactionModal from '../components/TransactionModal';
 import VoucherModal from '../components/VoucherModal';
 import { usePagePermission } from '../../../hooks/usePagePermission';
+import supabase from '../../../SupabaseClient';
 
 const TTAB = [
   ['OUT', '↑', 'Sale', ''],
@@ -70,7 +71,7 @@ export default function TransactionsPage() {
     })
     .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
 
-  const handleDelete = (id) => {
+  const handleDelete = async (id) => {
     const txn = data.txns.find(x => x.id === id);
     if (!txn) return;
 
@@ -81,6 +82,31 @@ export default function TransactionsPage() {
     if (negErr) {
       showError('Cannot delete: ' + negErr);
       return;
+    }
+
+    if (supabase) {
+      const tableMap = {
+        OUT: ['ims_sales', 'ims_sale_lines', 'sale_id'],
+        IN: ['ims_purchases', 'ims_purchase_lines', 'purchase_id'],
+        SR: ['ims_sales_returns', 'ims_sales_return_lines', 'sales_return_id'],
+        REJ: ['ims_purchase_returns', 'ims_purchase_return_lines', 'purchase_return_id'],
+        TRF: ['ims_transfers', 'ims_transfer_lines', 'transfer_id']
+      };
+      const target = tableMap[txn.type];
+      if (target) {
+        const [hdrTable, lineTable, fkCol] = target;
+        try {
+          await supabase.from(lineTable).delete().eq(fkCol, id);
+          const { error: delErr } = await supabase.from(hdrTable).delete().eq('id', id);
+          if (delErr) {
+            console.error('Supabase txn delete failed:', delErr);
+            showError('Delete failed: ' + delErr.message);
+            return;
+          }
+        } catch (err) {
+          console.error('Supabase txn delete exception:', err);
+        }
+      }
     }
 
     setData({ ...data, txns: remainingTxns });
