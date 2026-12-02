@@ -6958,6 +6958,75 @@ function DispatchPageContent() {
                 </span>
               </div>
 
+              {/* Per-Receiver-Party Summary Cards */}
+              {(() => {
+                const partyMap = new Map();
+                bulkModal.rows.forEach((r) => {
+                  if (!r.doId || !r.partyId) return;
+                  const key = `${r.doId}|${r.partyId}`;
+                  if (!partyMap.has(key)) {
+                    const dObj = (store?.dos || []).find((d) => d.id === r.doId);
+                    const pObj = (dObj?.parties || []).find((p) => p.id === r.partyId);
+                    const allotted = pObj?.qty || 0;
+                    const alreadyDisp = getPartyDispatched(r.partyId);
+                    partyMap.set(key, {
+                      key,
+                      name: pObj?.name || r.receiverParty,
+                      doNo: dObj?.no || r.doNo,
+                      allotted,
+                      alreadyDisp,
+                      uploadQty: 0,
+                      trucksCount: 0
+                    });
+                  }
+                  if (r.valid) {
+                    const entry = partyMap.get(key);
+                    entry.uploadQty += r.netWt || 0;
+                    entry.trucksCount += 1;
+                  }
+                });
+                const cards = Array.from(partyMap.values());
+                if (!cards.length) return null;
+
+                return (
+                  <div className="shrink-0 px-5 py-3 bg-slate-50/60 border-b border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-44 overflow-y-auto">
+                    {cards.map((c) => {
+                      const totalDisp = c.alreadyDisp + c.uploadQty;
+                      const pending = Math.max(0, c.allotted - totalDisp);
+                      return (
+                        <div
+                          key={c.key}
+                          className="bg-white border border-slate-200 rounded-xl p-2.5 shadow-2xs flex flex-col gap-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-slate-900 text-xs truncate" title={c.name}>
+                              {c.name}
+                            </span>
+                            <span className="text-[10px] font-semibold text-red-600 bg-red-50 border border-red-100 px-1.5 py-0.5 rounded shrink-0">
+                              DO: {c.doNo}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+                            <div className="bg-slate-50 rounded-lg px-2 py-1 border border-slate-100">
+                              <span className="text-[9px] font-bold text-slate-400 uppercase block">Allotted</span>
+                              <b className="text-slate-800">{formatNumber(c.allotted)} MT</b>
+                            </div>
+                            <div className="bg-emerald-50/70 rounded-lg px-2 py-1 border border-emerald-100">
+                              <span className="text-[9px] font-bold text-emerald-600 uppercase block">Dispatched</span>
+                              <b className="text-emerald-700">{formatNumber(totalDisp)} MT</b>
+                            </div>
+                            <div className="bg-amber-50/70 rounded-lg px-2 py-1 border border-amber-100">
+                              <span className="text-[9px] font-bold text-amber-600 uppercase block">Pending</span>
+                              <b className="text-amber-700">{formatNumber(pending)} MT</b>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+
               <div className="flex-1 overflow-auto p-4">
                 <table className="w-full text-left border-collapse text-xs min-w-max">
                   <thead>
