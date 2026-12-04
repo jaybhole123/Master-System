@@ -110,10 +110,32 @@ function DispatchPageContent() {
   const [selectedDOMasterDONoFilter, setSelectedDOMasterDONoFilter] = useState("ALL");
   const [mainSectionTab, setMainSectionTab] = useState("do-master"); // 'do-master' | 'party-order' | 'truck-dispatch' | 'reports'
   const [activeTab, setActiveTab] = useState("pending"); // 'pending' | 'history' for truck dispatch
+  const [truckVisibleCount, setTruckVisibleCount] = useState(50);
+  const truckLoaderRef = useRef(null);
   const [reportSubTab, setReportSubTab] = useState("do-wise"); // 'do-wise' | 'receiver-wise' | 'truck-summary' | 'mines-grade'
   const [reportSearch, setReportSearch] = useState("");
   const [reportDateFrom, setReportDateFrom] = useState("");
   const [reportDateTo, setReportDateTo] = useState("");
+
+  useEffect(() => {
+    setTruckVisibleCount(50);
+  }, [activeTab, selectedTruckFilter, selectedTruckCompanyFilter, selectedTruckDONoFilter, mainSectionTab]);
+
+  useEffect(() => {
+    if (mainSectionTab !== "truck-dispatch") return;
+    const el = truckLoaderRef.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setTruckVisibleCount((prev) => prev + 50);
+        }
+      },
+      { rootMargin: "200px" }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [mainSectionTab, activeTab, truckVisibleCount]);
   const bulkFileInputRef = useRef(null);
   const [bulkModal, setBulkModal] = useState({
     isOpen: false,
@@ -342,7 +364,7 @@ function DispatchPageContent() {
           const receiverParty = String(norm["receiver party name"] || norm["receiver party"] || "").trim();
           const routeFrom = String(norm["route from"] || "").trim();
           const routeTo = String(norm["route to"] || "").trim();
-          const freightRate = parseFloat(norm["freight rate"] || norm["freight"] || 0) || 0;
+          const freightRate = parseFloat(norm["freight (₹/mt)"] || norm["freight rate"] || norm["freight"] || 0) || 0;
 
           const errors = [];
           if (!dateStr) errors.push("Invalid/Missing Date");
@@ -2089,7 +2111,7 @@ function DispatchPageContent() {
         t.no || "-",
         t.driver || "-",
         t.tp || "-",
-        t.fromLoc || t.toLoc ? `${t.fromLoc || "-"} → ${t.toLoc || "-"}` : "-",
+        t.fromLoc || t.toLoc ? `${t.fromLoc || "-"} -> ${t.toLoc || "-"}` : "-",
         t.freight ? `${formatNumber(t.freight)}` : "-",
         formatNumber(t.qty),
         t.done ? "Done" : "Pending"
@@ -2098,14 +2120,16 @@ function DispatchPageContent() {
 
     autoTable(doc, {
       startY: 57,
+      tableWidth: 277,
       head: [headers],
       body: body,
       theme: "grid",
       styles: {
-        fontSize: 8,
-        cellPadding: 2.5,
+        fontSize: 7.5,
+        cellPadding: 2,
         valign: "middle",
-        halign: "left"
+        halign: "left",
+        overflow: "linebreak"
       },
       headStyles: {
         fillColor: [143, 0, 9],
@@ -2114,22 +2138,23 @@ function DispatchPageContent() {
         fontSize: 8
       },
       columnStyles: {
-        0: { halign: "center", cellWidth: 10 },
-        1: { cellWidth: 24 },
-        2: { cellWidth: 32 },
-        3: { cellWidth: 26 },
-        4: { cellWidth: 38 },
-        5: { cellWidth: 32, fontStyle: "bold" },
-        6: { cellWidth: 32 },
-        7: { cellWidth: 28 },
-        8: { halign: "right", cellWidth: 27, fontStyle: "bold" },
-        9: { halign: "center", cellWidth: 28 }
+        0: { halign: "center", cellWidth: 9 },
+        1: { cellWidth: 20 },
+        2: { cellWidth: 28 },
+        3: { cellWidth: 22 },
+        4: { cellWidth: 34 },
+        5: { cellWidth: 24, fontStyle: "bold" },
+        6: { cellWidth: 26 },
+        7: { cellWidth: 22 },
+        8: { cellWidth: 30 },
+        9: { halign: "right", cellWidth: 18 },
+        10: { halign: "right", cellWidth: 22, fontStyle: "bold" },
+        11: { halign: "center", cellWidth: 22 }
       },
       alternateRowStyles: {
         fillColor: [255, 245, 245]
       },
       margin: { top: 57, left: 10, right: 10 },
-      tableWidth: "auto",
       didDrawPage: (data) => {
         // Footer page numbering
         const str = `Page ${doc.internal.getNumberOfPages()}`;
@@ -2918,6 +2943,7 @@ function DispatchPageContent() {
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200/90 text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">
                   <th className="py-3.5 px-4 w-12 whitespace-nowrap">#</th>
+                  <th className="py-3.5 px-4 text-center w-16 whitespace-nowrap">View</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">DO Party Name</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">Mines</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">DO No.</th>
@@ -2928,7 +2954,6 @@ function DispatchPageContent() {
                   <th className="py-3.5 px-4 text-right whitespace-nowrap">Allotted</th>
                   <th className="py-3.5 px-4 text-right whitespace-nowrap">Dispatched</th>
                   <th className="py-3.5 px-4 text-right whitespace-nowrap">Balance</th>
-                  <th className="py-3.5 px-4 text-center w-16 whitespace-nowrap">View</th>
                   <th className="py-3.5 px-4 text-right w-24 whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
@@ -2946,6 +2971,18 @@ function DispatchPageContent() {
                         className={`hover:bg-red-50/40 transition-colors whitespace-nowrap ${isActive ? "bg-red-50/50" : ""}`}
                       >
                         <td className="py-3.5 px-4 font-medium text-slate-400 whitespace-nowrap">{idx + 1}</td>
+                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openViewDO(d.id);
+                            }}
+                            className="w-8 h-8 rounded-full bg-red-50 text-[#e7000b] hover:bg-red-100 border border-red-200 inline-flex items-center justify-center transition-colors cursor-pointer"
+                            title="View DO"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                        </td>
                         <td className="py-3.5 px-4 font-bold text-slate-900 whitespace-nowrap">{d.co || "-"}</td>
                         <td className="py-3.5 px-4 font-semibold text-slate-700 whitespace-nowrap">{d.mines || "-"}</td>
                         <td className="py-3.5 px-4 whitespace-nowrap">
@@ -2976,18 +3013,6 @@ function DispatchPageContent() {
                         <td className="py-3.5 px-4 text-right font-semibold text-slate-700 whitespace-nowrap">{formatNumber(dispatched)}</td>
                         <td className={`py-3.5 px-4 text-right font-bold whitespace-nowrap ${bal > 0 ? "text-amber-600" : "text-emerald-600"}`}>
                           {formatNumber(bal)}
-                        </td>
-                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openViewDO(d.id);
-                            }}
-                            className="w-8 h-8 rounded-full bg-red-50 text-[#e7000b] hover:bg-red-100 border border-red-200 inline-flex items-center justify-center transition-colors cursor-pointer"
-                            title="View DO"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
                         </td>
                         <td className="py-3.5 px-4 text-right whitespace-nowrap">
                           {canWrite ? (
@@ -3256,6 +3281,7 @@ function DispatchPageContent() {
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200/90 text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">
                   <th className="py-3.5 px-4 w-12 text-center whitespace-nowrap">#</th>
+                  <th className="py-3.5 px-4 text-center w-16 whitespace-nowrap">View</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">DO Party Name</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">Receiver Party Name</th>
                   <th className="py-3.5 px-4 w-32 whitespace-nowrap">DO No.</th>
@@ -3267,7 +3293,6 @@ function DispatchPageContent() {
                   <th className="py-3.5 px-4 text-right w-32 whitespace-nowrap">Balance</th>
                   <th className="py-3.5 px-4 w-40 whitespace-nowrap">Progress</th>
                   <th className="py-3.5 px-4 text-center w-24 whitespace-nowrap">Trucks</th>
-                  <th className="py-3.5 px-4 text-center w-16 whitespace-nowrap">View</th>
                   <th className="py-3.5 px-4 text-right w-24 whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
@@ -3283,6 +3308,15 @@ function DispatchPageContent() {
                     return (
                       <tr key={p.id} className="hover:bg-red-50/40 transition-colors whitespace-nowrap">
                         <td className="py-3.5 px-4 font-medium text-slate-400 text-center whitespace-nowrap">{idx + 1}</td>
+                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                          <button
+                            onClick={() => openViewParty(p.id)}
+                            className="w-8 h-8 rounded-full bg-red-50 text-[#e7000b] hover:bg-red-100 border border-red-200 inline-flex items-center justify-center transition-colors cursor-pointer"
+                            title="View Party"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                        </td>
                         <td className="py-3.5 px-4 font-bold text-slate-800 whitespace-nowrap">{currentDO?.co || "-"}</td>
                         <td className="py-3.5 px-4 font-bold text-slate-900 text-sm whitespace-nowrap">{p.name}</td>
                         <td className="py-3.5 px-4 text-slate-600 font-medium whitespace-nowrap">{getDOName(currentDO)}</td>
@@ -3312,15 +3346,6 @@ function DispatchPageContent() {
                           </div>
                         </td>
                         <td className="py-3.5 px-4 text-center font-bold text-slate-800 whitespace-nowrap">{truckCount}</td>
-                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                          <button
-                            onClick={() => openViewParty(p.id)}
-                            className="w-8 h-8 rounded-full bg-red-50 text-[#e7000b] hover:bg-red-100 border border-red-200 inline-flex items-center justify-center transition-colors cursor-pointer"
-                            title="View Party"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
-                        </td>
                         <td className="py-3.5 px-4 text-right whitespace-nowrap">
                           {canWrite ? (
                             <div className="inline-flex items-center gap-1.5 justify-end">
@@ -3777,9 +3802,9 @@ function DispatchPageContent() {
           )}
 
           {/* Trucks Table - Desktop View */}
-          <div className="hidden md:block overflow-x-auto rounded-md border border-slate-200/90 bg-white shadow-xs">
+          <div className="hidden md:block overflow-auto max-h-[65vh] rounded-md border border-slate-200/90 bg-white shadow-xs">
             <table className="w-full text-left border-collapse min-w-max">
-              <thead>
+              <thead className="sticky top-0 z-10 bg-slate-50 shadow-2xs">
                 <tr className="bg-slate-50 border-b border-slate-200/90 text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">
                   <th className="py-3.5 px-4 w-10 text-center whitespace-nowrap">
                     <input
@@ -3790,6 +3815,7 @@ function DispatchPageContent() {
                     />
                   </th>
                   <th className="py-3.5 px-4 w-12 whitespace-nowrap">#</th>
+                  <th className="py-3.5 px-4 text-center w-16 whitespace-nowrap">View</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">Date</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">DO Name</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">DO No.</th>
@@ -3801,13 +3827,12 @@ function DispatchPageContent() {
                   <th className="py-3.5 px-4 text-right whitespace-nowrap">Net Qty.</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">Receiver Party Name</th>
                   <th className="py-3.5 px-4 text-center whitespace-nowrap">Expiry Status</th>
-                  <th className="py-3.5 px-4 text-center w-16 whitespace-nowrap">View</th>
                   <th className="py-3.5 px-4 text-right w-44 whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-[13.5px] whitespace-nowrap">
                 {visibleTrucks.length ? (
-                  visibleTrucks.map((t, idx) => {
+                  visibleTrucks.slice(0, truckVisibleCount).map((t, idx) => {
                     const party = (currentDO.parties || []).find((p) => p.id === t.pid);
                     const truckDO = (store?.dos || []).find((d) => d.id === t.did) || currentDO;
                     const isSelected = selectedTruckIds.has(t.id);
@@ -3827,6 +3852,15 @@ function DispatchPageContent() {
                           />
                         </td>
                         <td className="py-3.5 px-4 font-medium text-slate-400 whitespace-nowrap">{idx + 1}</td>
+                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                          <button
+                            onClick={() => openViewTruck(t.id)}
+                            className="w-8 h-8 rounded-full bg-red-50 text-[#e7000b] hover:bg-red-100 border border-red-200 inline-flex items-center justify-center transition-colors cursor-pointer"
+                            title="View Truck"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                        </td>
                         <td className="py-3.5 px-4 text-slate-600 font-medium whitespace-nowrap">{formatDate(t.date)}</td>
                         <td className="py-3.5 px-4 font-bold text-slate-800 whitespace-nowrap">{truckDO?.co || "-"}</td>
                         <td className="py-3.5 px-4 text-slate-600 font-medium whitespace-nowrap">{getDOName(truckDO)}</td>
@@ -3857,15 +3891,6 @@ function DispatchPageContent() {
                           <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-bold ${expiry.badgeClass}`}>
                             {expiry.text}
                           </span>
-                        </td>
-                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                          <button
-                            onClick={() => openViewTruck(t.id)}
-                            className="w-8 h-8 rounded-full bg-red-50 text-[#e7000b] hover:bg-red-100 border border-red-200 inline-flex items-center justify-center transition-colors cursor-pointer"
-                            title="View Truck"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
                         </td>
                         <td className="py-3.5 px-4 text-right whitespace-nowrap">
                           {canWrite ? (
@@ -3909,7 +3934,7 @@ function DispatchPageContent() {
                   })
                 ) : (
                   <tr>
-                    <td colSpan={15} className="py-10 text-center text-slate-400 font-medium">
+                    <td colSpan={17} className="py-10 text-center text-slate-400 font-medium">
                       {!(store?.dos || []).length
                         ? "Add a DO first."
                         : activeTab === "history"
@@ -3923,11 +3948,11 @@ function DispatchPageContent() {
                 <tfoot>
                   <tr className="bg-red-50/80 font-bold text-xs sm:text-[13px] text-[#8f0009] border-t border-red-200 whitespace-nowrap">
                     <td className="py-3.5 px-4 whitespace-nowrap"></td>
-                    <td colSpan={9} className="py-3.5 px-4 whitespace-nowrap">
+                    <td colSpan={10} className="py-3.5 px-4 whitespace-nowrap">
                       Total
                     </td>
                     <td className="py-3.5 px-4 text-right">{formatNumber(trucksTotalWeight)}</td>
-                    <td colSpan={4} className="py-3.5 px-4"></td>
+                    <td colSpan={3} className="py-3.5 px-4"></td>
                   </tr>
                 </tfoot>
               )}
@@ -3937,7 +3962,7 @@ function DispatchPageContent() {
           {/* Trucks Cards - Mobile View */}
           <div className="md:hidden space-y-3">
             {visibleTrucks.length ? (
-              visibleTrucks.map((t, idx) => {
+              visibleTrucks.slice(0, truckVisibleCount).map((t, idx) => {
                 const party = (currentDO.parties || []).find((p) => p.id === t.pid);
                 const truckDO = (store?.dos || []).find((d) => d.id === t.did) || currentDO;
                 const isSelected = selectedTruckIds.has(t.id);
@@ -4059,6 +4084,30 @@ function DispatchPageContent() {
               </div>
             )}
           </div>
+
+          {/* Infinite Scroll Sentinel & Pagination Bar (50 per batch) */}
+          {visibleTrucks.length > 0 && (
+            <div
+              ref={truckLoaderRef}
+              className="flex items-center justify-between gap-3 flex-wrap bg-white border border-slate-200/90 rounded-xl px-4 py-2.5 text-xs shadow-2xs"
+            >
+              <span className="text-slate-600 font-medium">
+                Showing <b>{Math.min(truckVisibleCount, visibleTrucks.length)}</b> of{" "}
+                <b>{visibleTrucks.length}</b> trucks
+              </span>
+              {truckVisibleCount < visibleTrucks.length ? (
+                <button
+                  type="button"
+                  onClick={() => setTruckVisibleCount((prev) => prev + 50)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-[#e7000b] border border-red-200 font-bold transition-colors cursor-pointer"
+                >
+                  Load 50 More ({visibleTrucks.length - truckVisibleCount} remaining)
+                </button>
+              ) : (
+                <span className="text-emerald-600 font-semibold">All {visibleTrucks.length} trucks loaded</span>
+              )}
+            </div>
+          )}
           </section>
         )}
 
@@ -5738,8 +5787,8 @@ function DispatchPageContent() {
                         <span className="text-[11px] font-bold text-slate-800 uppercase tracking-wider">Receiver Party & Balance Details</span>
                       </div>
 
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                        <div>
+                      <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                        <div className="md:col-span-6">
                           <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center justify-between mb-1.5">
                             <span>Select Receiver Party</span>
                             <span className="text-red-500 font-bold">*</span>
@@ -5748,7 +5797,7 @@ function DispatchPageContent() {
                             <select
                               value={selectedParty?.id || ""}
                               onChange={(e) => setFormData({ ...formData, pid: e.target.value })}
-                              className="w-full px-3.5 py-2.5 pr-8 border border-slate-200 rounded-lg bg-white text-slate-800 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 cursor-pointer appearance-none shadow-xs"
+                              className="w-full px-3.5 py-3 pr-8 border border-slate-200 rounded-lg bg-white text-slate-800 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 cursor-pointer appearance-none shadow-xs"
                             >
                               {availableParties.map((p) => (
                                 <option key={p.id} value={p.id}>
@@ -5760,22 +5809,22 @@ function DispatchPageContent() {
                           </div>
                         </div>
 
-                        <div>
+                        <div className="md:col-span-3">
                           <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block mb-1.5">Party Order Qty</label>
-                          <div className="px-3.5 py-2.5 border border-blue-200/90 rounded-lg bg-blue-50/80 text-blue-900 text-xs font-bold flex items-center justify-between">
-                            <span>{formatNumber(orderQty)} MT</span>
+                          <div className="px-3.5 py-3.5 min-h-[52px] border border-blue-200/90 rounded-lg bg-blue-50/80 text-blue-900 text-xs font-bold flex flex-col justify-center gap-0.5">
+                            <span className="text-sm leading-tight">{formatNumber(orderQty)} MT</span>
                             <span className="text-[10px] font-semibold text-blue-700 uppercase">Allotted</span>
                           </div>
                         </div>
 
-                        <div>
+                        <div className="md:col-span-3">
                           <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block mb-1.5">Party Balance Qty</label>
-                          <div className={`px-3.5 py-2.5 border rounded-lg text-xs font-bold flex items-center justify-between transition-all ${
+                          <div className={`px-3.5 py-3.5 min-h-[52px] border rounded-lg text-xs font-bold flex flex-col justify-center gap-0.5 transition-all ${
                             liveRemainingBal < 0
                               ? "border-red-200 bg-red-50/90 text-red-700"
                               : "border-amber-200/90 bg-amber-50/80 text-amber-900"
                           }`}>
-                            <span>{formatNumber(liveRemainingBal)} MT</span>
+                            <span className="text-sm leading-tight">{formatNumber(liveRemainingBal)} MT</span>
                             <span className={`text-[10px] font-semibold uppercase ${
                               liveRemainingBal < 0 ? "text-red-600" : "text-amber-700"
                             }`}>
