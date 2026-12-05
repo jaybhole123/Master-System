@@ -811,7 +811,7 @@ export default function MasterDashboard() {
         {/* ═══════════════════════════════════════════════════════════
             DYNAMIC ALL 12 MODULES GRID - FULL WIDTH BALANCED
         ═══════════════════════════════════════════════════════════ */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-4.5 lg:gap-5 w-full">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-4 sm:gap-5 w-full">
           
           {/* ═════ 1. TRANSPORT SYSTEM (NEW) ═════ */}
           <div className="bg-white rounded-2xl p-5 shadow-xs border border-blue-200/80 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group">
@@ -822,7 +822,7 @@ export default function MasterDashboard() {
                     <Truck size={20} />
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-tight truncate">Transport System</h2>
+                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">Transport System</h2>
                     <p className="text-xs text-slate-500 font-medium truncate">Fleet & Logistics Analytics</p>
                   </div>
                 </div>
@@ -893,7 +893,7 @@ export default function MasterDashboard() {
                     <Flame size={20} />
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-tight truncate">Coal System</h2>
+                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">Coal System</h2>
                     <p className="text-xs text-slate-500 font-medium truncate">Auction, DO & Extracted Coal</p>
                   </div>
                 </div>
@@ -982,7 +982,7 @@ export default function MasterDashboard() {
                     <CheckSquare size={20} />
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-tight truncate">Checklist Tasks</h2>
+                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">Checklist Tasks</h2>
                     <p className="text-xs text-slate-500 font-medium truncate">Daily Operational Checklist</p>
                   </div>
                 </div>
@@ -1031,7 +1031,7 @@ export default function MasterDashboard() {
                     <Briefcase size={20} />
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-tight truncate">Delegation Tasks</h2>
+                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">Delegation Tasks</h2>
                     <p className="text-xs text-slate-500 font-medium truncate">Delegated Work Orders</p>
                   </div>
                 </div>
@@ -1080,7 +1080,7 @@ export default function MasterDashboard() {
                     <Banknote size={20} />
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-tight truncate">Rent Management</h2>
+                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">Rent Management</h2>
                     <p className="text-xs text-slate-500 font-medium truncate">Tenants & Monthly Rent</p>
                   </div>
                 </div>
@@ -1136,7 +1136,7 @@ export default function MasterDashboard() {
                     <UserRound size={20} />
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-tight truncate">HR System</h2>
+                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">HR System</h2>
                     <p className="text-xs text-slate-500 font-medium truncate">Staff, Attendance & Payroll</p>
                   </div>
                 </div>
@@ -1190,7 +1190,7 @@ export default function MasterDashboard() {
                     <Wallet size={20} />
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-tight truncate">Petty Cash</h2>
+                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">Petty Cash</h2>
                     <p className="text-xs text-slate-500 font-medium truncate">Credits vs Expenses</p>
                   </div>
                 </div>
@@ -1248,7 +1248,7 @@ export default function MasterDashboard() {
                     <CalendarCheck size={20} />
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-tight truncate">Daily Scheduler</h2>
+                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">Daily Scheduler</h2>
                     <p className="text-xs text-slate-500 font-medium truncate">Time & Task Management</p>
                   </div>
                 </div>
@@ -1290,7 +1290,7 @@ export default function MasterDashboard() {
                     <FileText size={20} />
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-tight truncate">Document & Substruction</h2>
+                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">Document & Substruction</h2>
                     <p className="text-xs text-slate-500 font-medium truncate">Legal, Insurance & Loans</p>
                   </div>
                 </div>
@@ -1336,7 +1336,7 @@ export default function MasterDashboard() {
                     <HelpCircle size={20} />
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-tight truncate">Help Slip</h2>
+                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">Help Slip</h2>
                     <p className="text-xs text-slate-500 font-medium truncate">Internal Support Desk</p>
                   </div>
                 </div>
@@ -1381,7 +1381,7 @@ export default function MasterDashboard() {
                     <FileCheck size={20} />
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-tight truncate">Letter System</h2>
+                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">Letter System</h2>
                     <p className="text-xs text-slate-500 font-medium truncate">Offer Letters & Work Orders</p>
                   </div>
                 </div>
@@ -1436,7 +1436,7 @@ export default function MasterDashboard() {
                     <Settings2 size={20} />
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-tight truncate">Global Settings</h2>
+                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">Global Settings</h2>
                     <p className="text-xs text-slate-500 font-medium truncate">System Configuration</p>
                   </div>
                 </div>
