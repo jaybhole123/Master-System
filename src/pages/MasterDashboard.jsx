@@ -59,6 +59,14 @@ export default function MasterDashboard() {
     paExpired: 0,
     seclQty: 0,
     seclBid: 0,
+    doMasterCount: 0,
+    doMasterQty: 0,
+    doAllotCount: 0,
+    doAllotQty: 0,
+    truckTotalCount: 0,
+    truckPendingCount: 0,
+    truckDoneCount: 0,
+    truckDispatchedQty: 0,
     distData: [],
     loading: true
   });
@@ -447,12 +455,18 @@ export default function MasterDashboard() {
           { data: salesOrders },
           { data: paymentAdvices },
           { data: seclIntimations },
-          { data: invoices }
+          { data: invoices },
+          { data: doMasters },
+          { data: doAllotments },
+          { data: truckEntries }
         ] = await Promise.all([
           supabase.from('sales_orders').select('sales_order_valid_to'),
           supabase.from('secl_payment_advices').select('due_date'),
           supabase.from('secl_intimation_format_1').select('quantity_allotted, winning_bid_price_rs_mt'),
-          supabase.from('invoices').select('id')
+          supabase.from('invoices').select('id'),
+          supabase.from('dispatch_do_master').select('id, total_do_qty'),
+          supabase.from('dispatch_do_allotment').select('id, order_qty'),
+          supabase.from('dispatch_truck_entries').select('id, net_qty, is_done')
         ]);
 
         const safeArr = (arr) => Array.isArray(arr) ? arr : [];
@@ -460,6 +474,18 @@ export default function MasterDashboard() {
         const pa = safeArr(paymentAdvices);
         const secl = safeArr(seclIntimations);
         const inv = safeArr(invoices);
+        const doM = safeArr(doMasters);
+        const doA = safeArr(doAllotments);
+        const trk = safeArr(truckEntries);
+
+        const doMasterCount = doM.length;
+        const doMasterQty = doM.reduce((s, d) => s + (Number(d.total_do_qty) || 0), 0);
+        const doAllotCount = doA.length;
+        const doAllotQty = doA.reduce((s, a) => s + (Number(a.order_qty) || 0), 0);
+        const truckTotalCount = trk.length;
+        const truckPendingCount = trk.filter(t => !t.is_done).length;
+        const truckDoneCount = trk.filter(t => !!t.is_done).length;
+        const truckDispatchedQty = trk.reduce((s, t) => s + (Number(t.net_qty) || 0), 0);
 
         let soExpired = 0;
         let soValid = 0;
@@ -527,6 +553,14 @@ export default function MasterDashboard() {
           soExpired,
           paValid,
           paExpired,
+          doMasterCount,
+          doMasterQty,
+          doAllotCount,
+          doAllotQty,
+          truckTotalCount,
+          truckPendingCount,
+          truckDoneCount,
+          truckDispatchedQty,
           seclQty,
           seclBid,
           distData,
@@ -881,6 +915,25 @@ export default function MasterDashboard() {
                 <div className="bg-amber-50/60 p-2.5 rounded-xl border border-amber-100 text-center col-span-2">
                   <span className="text-xs font-bold text-amber-700 uppercase">SECL Allotted Qty</span>
                   <div className="text-base font-black text-amber-800 mt-0.5">{coalStats.seclQty.toLocaleString('en-IN')} MT</div>
+                </div>
+              </div>
+
+              {/* Dispatch 3-Tab Analytics Strip */}
+              <div className="grid grid-cols-3 gap-1.5 mb-3">
+                <div className="bg-red-50/50 p-2 rounded-xl border border-red-100 text-center">
+                  <span className="text-[10px] font-bold text-red-700 uppercase block truncate">DO Master</span>
+                  <div className="text-sm font-black text-slate-800 mt-0.5">{coalStats.doMasterCount}</div>
+                  <div className="text-[10px] font-semibold text-slate-500 truncate">{coalStats.doMasterQty.toLocaleString('en-IN')} MT</div>
+                </div>
+                <div className="bg-blue-50/50 p-2 rounded-xl border border-blue-100 text-center">
+                  <span className="text-[10px] font-bold text-blue-700 uppercase block truncate">DO Allotment</span>
+                  <div className="text-sm font-black text-slate-800 mt-0.5">{coalStats.doAllotCount}</div>
+                  <div className="text-[10px] font-semibold text-slate-500 truncate">{coalStats.doAllotQty.toLocaleString('en-IN')} MT</div>
+                </div>
+                <div className="bg-emerald-50/50 p-2 rounded-xl border border-emerald-100 text-center">
+                  <span className="text-[10px] font-bold text-emerald-700 uppercase block truncate">Truck Dispatch</span>
+                  <div className="text-sm font-black text-slate-800 mt-0.5">{coalStats.truckTotalCount}</div>
+                  <div className="text-[10px] font-semibold text-slate-500 truncate">{coalStats.truckPendingCount}P / {coalStats.truckDoneCount}D • {coalStats.truckDispatchedQty.toLocaleString('en-IN')} MT</div>
                 </div>
               </div>
 

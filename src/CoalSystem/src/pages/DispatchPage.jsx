@@ -5782,17 +5782,38 @@ function DispatchPageContent() {
 
                     {/* Party & Balance Section */}
                     <div className="bg-white p-4.5 rounded-xl border border-slate-200/80 shadow-xs space-y-4">
-                      <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
-                        <div className="w-2 h-2 rounded-full bg-red-600"></div>
-                        <span className="text-[11px] font-bold text-slate-800 uppercase tracking-wider">Receiver Party & Balance Details</span>
+                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                        <div className="flex items-center gap-2">
+                          <div className="w-2 h-2 rounded-full bg-red-600"></div>
+                          <span className="text-[11px] font-bold text-slate-800 uppercase tracking-wider">Receiver Party & Balance Details</span>
+                        </div>
+                        {(() => {
+                          const doTot = parseFloat(associatedDO?.tot) || 0;
+                          const doAllotted = (associatedDO?.parties || []).reduce((sum, p) => sum + (parseFloat(p.qty) || 0), 0);
+                          const doBalanceQty = doTot - doAllotted;
+                          return (
+                            <span className={`px-2.5 py-0.5 rounded-md border text-[11px] font-bold ${doBalanceQty > 0 ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-rose-50 text-rose-700 border-rose-200"}`}>
+                              DO Balance Qty: {formatNumber(doBalanceQty)} MT
+                            </span>
+                          );
+                        })()}
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
                         <div className="md:col-span-6">
-                          <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center justify-between mb-1.5">
-                            <span>Select Receiver Party</span>
-                            <span className="text-red-500 font-bold">*</span>
-                          </label>
+                          <div className="flex items-center justify-between mb-1.5">
+                            <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1">
+                              <span>Select Receiver Party</span>
+                              <span className="text-red-500 font-bold">*</span>
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => setFormData({ ...formData, _showNewParty: !formData._showNewParty, _newPartyName: "", _newPartyQty: "" })}
+                              className="text-[11px] font-bold text-[#e7000b] hover:text-[#c50009] bg-red-50 hover:bg-red-100 border border-red-200 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
+                            >
+                              {formData._showNewParty ? "Cancel" : "+ New Receiver Party"}
+                            </button>
+                          </div>
                           <div className="relative">
                             <select
                               value={selectedParty?.id || ""}
@@ -5807,6 +5828,60 @@ function DispatchPageContent() {
                             </select>
                             <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                           </div>
+                          {formData._showNewParty && (
+                            <div className="mt-2 p-2.5 bg-red-50/60 border border-red-200 rounded-lg flex flex-wrap items-center gap-2">
+                              <input
+                                type="text"
+                                placeholder="New Receiver Party Name *"
+                                value={formData._newPartyName || ""}
+                                onChange={(e) => setFormData({ ...formData, _newPartyName: e.target.value.toUpperCase() })}
+                                className="flex-1 min-w-[160px] px-2.5 py-1.5 text-xs font-semibold border border-slate-200 rounded-md bg-white focus:outline-none focus:border-red-500 uppercase"
+                              />
+                              <input
+                                type="number"
+                                step="0.01"
+                                placeholder="Allotted Qty (MT)"
+                                value={formData._newPartyQty || ""}
+                                onChange={(e) => setFormData({ ...formData, _newPartyQty: e.target.value })}
+                                className="w-32 px-2.5 py-1.5 text-xs font-semibold border border-slate-200 rounded-md bg-white focus:outline-none focus:border-red-500"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const name = (formData._newPartyName || "").trim();
+                                  if (!name) return;
+                                  const newId = `party_${Date.now()}`;
+                                  const newParty = {
+                                    id: newId,
+                                    name,
+                                    qty: parseFloat(formData._newPartyQty) || 0,
+                                    doId: associatedDO?.id || currentDO?.id,
+                                    doCo: associatedDO?.co || currentDO?.co || "",
+                                  };
+                                  if (typeof setStore === "function") {
+                                    setStore((prev) => ({
+                                      ...prev,
+                                      dos: (prev?.dos || []).map((d) =>
+                                        d.id === (associatedDO?.id || currentDO?.id)
+                                          ? { ...d, parties: [...(d.parties || []), newParty] }
+                                          : d
+                                      ),
+                                    }));
+                                  }
+                                  setFormData({
+                                    ...formData,
+                                    pid: newId,
+                                    _showNewParty: false,
+                                    _newPartyName: "",
+                                    _newPartyQty: "",
+                                  });
+                                }}
+                                className="px-3 py-1.5 text-xs font-bold text-white bg-[#e7000b] hover:bg-[#c50009] rounded-md transition-colors cursor-pointer"
+                              >
+                                Add
+                              </button>
+                            </div>
+                          )}
                         </div>
 
                         <div className="md:col-span-3">
