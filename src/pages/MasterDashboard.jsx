@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { 
   CheckSquare, Banknote, UserRound, HelpCircle, CalendarCheck, Settings2, Wallet,
   Loader2, ArrowRight, FileText, Shield, Calendar, Car, Repeat, Landmark,
   Users, Briefcase, Building2, Activity, Flame, Truck, Route, Fuel,
-  FileCheck, TrendingUp, Sparkles, AlertCircle, Clock, CheckCircle2, ChevronRight
+  FileCheck, TrendingUp, Sparkles, AlertCircle, Clock, CheckCircle2, ChevronRight, ChevronUp, ChevronDown
 } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
 import supabase from "../SupabaseClient";
@@ -94,6 +94,12 @@ export default function MasterDashboard() {
 
   // Live real-time Clock & Month Date state
   const [currentTime, setCurrentTime] = useState(new Date());
+  const [expandedModules, setExpandedModules] = useState({
+    transport: true,
+    coal: true,
+  });
+  const toggleModuleSteps = (key) =>
+    setExpandedModules((prev) => ({ ...prev, [key]: !prev[key] }));
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -809,671 +815,599 @@ export default function MasterDashboard() {
         </div>
 
         {/* ═══════════════════════════════════════════════════════════
-            DYNAMIC ALL 12 MODULES GRID - FULL WIDTH BALANCED
+            MODULE-WISE & PAGE-WISE WORKFLOW ANALYTICS (ALL MODULES)
         ═══════════════════════════════════════════════════════════ */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-4 sm:gap-5 w-full">
-          
-          {/* ═════ 1. TRANSPORT SYSTEM (NEW) ═════ */}
-          <div className="bg-white rounded-2xl p-5 shadow-xs border border-blue-200/80 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start w-full">
+          {/* Left Sticky Profile Card */}
+          <div className="xl:col-span-3 xl:sticky xl:top-4 bg-white rounded-2xl p-6 shadow-xs border border-slate-200/80 flex flex-col items-center text-center space-y-5">
+            <div className="relative">
+              <div className="w-24 h-24 rounded-full bg-gradient-to-br from-[#e7000b] to-[#8f0009] text-white flex items-center justify-center text-3xl font-black shadow-md ring-4 ring-red-50">
+                {(username || "A").charAt(0).toUpperCase()}
+              </div>
+              <span className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-emerald-500 border-2 border-white flex items-center justify-center text-white shadow-xs">
+                <CheckCircle2 size={15} />
+              </span>
+            </div>
+
             <div>
-              <div className="flex items-center justify-between gap-3 mb-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-10 w-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 shadow-2xs group-hover:bg-blue-600 group-hover:text-white transition-colors">
-                    <Truck size={20} />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">Transport System</h2>
-                    <p className="text-xs text-slate-500 font-medium truncate">Fleet & Logistics Analytics</p>
-                  </div>
-                </div>
-                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 shrink-0">
-                  {transportStats.activeTrucks} Trucks
-                </span>
-              </div>
+              <h2 className="text-xl font-black text-slate-900">{username}</h2>
+              <p className="text-xs font-semibold text-slate-500 mt-0.5 uppercase tracking-wider">
+                {localStorage.getItem("user-role") || "Super Admin"}
+              </p>
+              <span className="inline-flex items-center gap-1.5 mt-2.5 px-3 py-1 rounded-full text-[11px] font-bold bg-blue-50 text-blue-600 border border-blue-100">
+                <Sparkles size={12} /> ACTIVE
+              </span>
+            </div>
 
-              {/* Transport Metrics Strip */}
-              <div className="grid grid-cols-2 gap-2 mb-3">
-                <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-center">
-                  <span className="text-xs font-bold text-slate-500 uppercase">Total Trips</span>
-                  <div className="text-base font-black text-slate-800 mt-0.5">{transportStats.totalTrips}</div>
+            <div className="w-full space-y-2.5 text-left">
+              <div className="bg-slate-50/90 border border-slate-200/70 rounded-xl p-3 flex items-center gap-3">
+                <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                  <FileText size={15} />
                 </div>
-                <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-center">
-                  <span className="text-xs font-bold text-slate-500 uppercase">Diesel (L)</span>
-                  <div className="text-base font-black text-purple-700 mt-0.5">{transportStats.totalDiesel.toLocaleString()} L</div>
-                </div>
-                <div className="bg-emerald-50/60 p-2.5 rounded-xl border border-emerald-100 text-center col-span-2">
-                  <span className="text-xs font-bold text-emerald-700 uppercase">Total Freight</span>
-                  <div className="text-base font-black text-emerald-700 mt-0.5">₹ {transportStats.totalFreight.toLocaleString('en-IN')}</div>
+                <div className="min-w-0">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase block">EMAIL ADDRESS</span>
+                  <span className="text-xs font-bold text-slate-800 truncate block">
+                    {localStorage.getItem("user-email") || "admin@jaibhole.in"}
+                  </span>
                 </div>
               </div>
 
-              {/* Transport Mini Donut */}
-              <div className="h-28 w-full mb-3 flex items-center justify-center">
-                {transportStats.loading ? (
-                  <Loader2 className="animate-spin text-blue-300 h-6 w-6" />
-                ) : (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={transportStats.chartData}
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={28}
-                        outerRadius={45}
-                        paddingAngle={4}
-                        dataKey="value"
-                        stroke="none"
+              <div className="bg-slate-50/90 border border-slate-200/70 rounded-xl p-3 flex items-center gap-3">
+                <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                  <UserRound size={15} />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase block">CONTACT / ID</span>
+                  <span className="text-xs font-bold text-slate-800 truncate block">
+                    {localStorage.getItem("user-phone") || "Jay Bhole Enterprise"}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="w-full divide-y divide-slate-100 text-xs border-t border-slate-100 pt-2">
+              <div className="py-2 flex items-center justify-between">
+                <span className="text-slate-400 font-medium">Department</span>
+                <span className="font-bold text-slate-800">{localStorage.getItem("user-dept") || "Management"}</span>
+              </div>
+              <div className="py-2 flex items-center justify-between">
+                <span className="text-slate-400 font-medium">Clearance</span>
+                <span className="font-bold text-slate-800">{localStorage.getItem("user-role") || "Super Admin"}</span>
+              </div>
+              <div className="py-2 flex items-center justify-between">
+                <span className="text-slate-400 font-medium">Active Modules</span>
+                <span className="font-bold text-emerald-600">17 Integrated</span>
+              </div>
+            </div>
+
+            <div className="w-full bg-blue-50/70 border border-blue-100 rounded-xl p-3.5 text-left">
+              <span className="text-[10px] font-extrabold text-blue-700 uppercase tracking-wider block">PERMISSIONED SYSTEM LOGIC</span>
+              <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
+                Unrestricted Super Administrator authority across all enterprise modules.
+              </p>
+            </div>
+          </div>
+
+          {/* Right Modules Analytics Column */}
+          <div className="xl:col-span-9 space-y-6 w-full">
+          {(() => {
+            const pct = (num, den) => (den > 0 ? Math.min(100, Math.round((num / den) * 100)) : 0);
+            const clTotal = stats.checklistData.reduce((s, d) => s + (d.value || 0), 0);
+            const clDone = stats.checklistData.find((d) => d.name === "Done")?.value || 0;
+            const clToday = stats.checklistData.find((d) => d.name === "Due Today")?.value || 0;
+            const clOverdue = stats.checklistData.find((d) => d.name === "Overdue")?.value || 0;
+            const clPending = Math.max(0, clTotal - clDone);
+
+            const dlTotal = stats.delegationData.reduce((s, d) => s + (d.value || 0), 0);
+            const dlDone = stats.delegationData.find((d) => d.name === "Done")?.value || 0;
+            const dlToday = stats.delegationData.find((d) => d.name === "Due Today")?.value || 0;
+            const dlOverdue = stats.delegationData.find((d) => d.name === "Overdue")?.value || 0;
+            const dlPending = Math.max(0, dlTotal - dlDone);
+
+            const hsTotal = stats.helpSlipTotal || 0;
+            const hsDone = stats.helpSlipData.find((d) => d.name === "Resolved")?.value || 0;
+            const hsPending = stats.helpSlipData.find((d) => d.name === "Pending")?.value || 0;
+
+            const dsTotal = stats.dailyTotalTasks || 0;
+            const dsPending = stats.dailyTasksNotDone || 0;
+            const dsDone = Math.max(0, dsTotal - dsPending);
+
+            const modules = [
+              {
+                key: "checklist",
+                title: "Checklist & Delegation",
+                subtitle: "Daily Operational Checklist & Delegated Tasks",
+                icon: CheckSquare,
+                iconBg: "bg-indigo-600 text-white",
+                launchTo: "/dashboard/assign-task",
+                launchLabel: "Launch Checklist & Delegation",
+                total: clTotal + dlTotal,
+                pending: clPending + dlPending,
+                today: clToday + dlToday,
+                overdue: clOverdue + dlOverdue,
+                donePct: pct(clDone + dlDone, clTotal + dlTotal),
+                onTimePct: pct(clDone + dlDone, Math.max(1, clTotal + dlTotal - clOverdue - dlOverdue)),
+                steps: [
+                  { name: "Checklist Tasks", to: "/dashboard/assign-task", total: clTotal, pending: clPending, today: clToday, overdue: clOverdue, donePct: pct(clDone, clTotal), onTimePct: pct(clDone, Math.max(1, clTotal - clOverdue)) },
+                  { name: "Delegation Tasks", to: "/dashboard/delegation", total: dlTotal, pending: dlPending, today: dlToday, overdue: dlOverdue, donePct: pct(dlDone, dlTotal), onTimePct: pct(dlDone, Math.max(1, dlTotal - dlOverdue)) },
+                ],
+              },
+              {
+                key: "rent",
+                title: "Rent Management Tracker",
+                subtitle: `${rentMonth} Rent Collection & Property Tracking`,
+                icon: Building2,
+                iconBg: "bg-emerald-600 text-white",
+                launchTo: "/dashboard/rent-tracker/dashboard",
+                launchLabel: "Launch Rent Management",
+                total: rentStats.total,
+                pending: rentStats.pending,
+                today: rentStats.onTime,
+                overdue: rentStats.delay,
+                donePct: pct(rentStats.done, rentStats.total),
+                onTimePct: pct(rentStats.onTime, rentStats.total),
+                steps: [
+                  { name: "Rent Dashboard", to: "/dashboard/rent-tracker/dashboard", total: rentStats.total, pending: rentStats.pending, today: rentStats.onTime, overdue: rentStats.delay, donePct: pct(rentStats.done, rentStats.total), onTimePct: pct(rentStats.onTime, rentStats.total) },
+                  { name: "Rent Master", to: "/dashboard/rent-tracker/master", total: rentStats.total, pending: 0, today: rentStats.total, overdue: 0, donePct: 100, onTimePct: 100 },
+                  { name: "Monthly Tracker", to: "/dashboard/rent-tracker/monthly", total: rentStats.total, pending: rentStats.pending, today: rentStats.done, overdue: rentStats.delay, donePct: pct(rentStats.done, rentStats.total), onTimePct: pct(rentStats.onTime, rentStats.total) },
+                ],
+              },
+              {
+                key: "document",
+                title: "Document & Substruction",
+                subtitle: "Legal, Insurance, Loans & Subscription Tracking",
+                icon: FileText,
+                iconBg: "bg-sky-600 text-white",
+                launchTo: "/document/dashboard",
+                launchLabel: "Launch Document & Substruction",
+                total: stats.docTotal + stats.subTotal + stats.loanTotal + stats.carTotal,
+                pending: stats.reminderCount,
+                today: stats.docTotal,
+                overdue: stats.reminderCount,
+                donePct: pct(stats.docTotal + stats.subTotal, stats.docTotal + stats.subTotal + stats.reminderCount),
+                onTimePct: 100,
+                steps: [
+                  { name: "Documents", to: "/document/dashboard", total: stats.docTotal, pending: stats.reminderCount, today: stats.docTotal, overdue: stats.reminderCount, donePct: pct(stats.docTotal, stats.docTotal + stats.reminderCount), onTimePct: 100 },
+                  { name: "Subscriptions", to: "/document/subscriptions", total: stats.subTotal, pending: 0, today: stats.subTotal, overdue: 0, donePct: 100, onTimePct: 100 },
+                  { name: "Loans & Car Insurance", to: "/document/loans", total: stats.loanTotal + stats.carTotal, pending: 0, today: stats.carTotal, overdue: 0, donePct: 100, onTimePct: 100 },
+                ],
+              },
+              {
+                key: "hr",
+                title: "HR System",
+                subtitle: "Employees, Attendance, Leaves & Payroll",
+                icon: Users,
+                iconBg: "bg-violet-600 text-white",
+                launchTo: "/hr/dashboard",
+                launchLabel: "Launch HR System",
+                total: stats.hrTotalEmployees,
+                pending: 0,
+                today: stats.hrTotalEmployees,
+                overdue: 0,
+                donePct: 100,
+                onTimePct: 100,
+                steps: [
+                  { name: "HR Dashboard", to: "/hr/dashboard", total: stats.hrTotalEmployees, pending: 0, today: stats.hrTotalEmployees, overdue: 0, donePct: 100, onTimePct: 100 },
+                  { name: "Employees & Attendance", to: "/hr/employees", total: stats.hrTotalEmployees, pending: 0, today: stats.hrTotalEmployees, overdue: 0, donePct: 100, onTimePct: 100 },
+                  { name: "Payroll & Leaves", to: "/hr/payroll", total: stats.hrTotalEmployees, pending: 0, today: stats.hrTotalEmployees, overdue: 0, donePct: 100, onTimePct: 100 },
+                ],
+              },
+              {
+                key: "letter",
+                title: "Letter",
+                subtitle: "Coal Offer Letters & Work Order Forms",
+                icon: FileCheck,
+                iconBg: "bg-rose-600 text-white",
+                launchTo: "/letter/offer-letter",
+                launchLabel: "Launch Letter Module",
+                total: 4,
+                pending: 0,
+                today: 4,
+                overdue: 0,
+                donePct: 100,
+                onTimePct: 100,
+                steps: [
+                  { name: "Coal Offer Letter", to: "/letter/offer-letter", total: 4, pending: 0, today: 4, overdue: 0, donePct: 100, onTimePct: 100 },
+                  { name: "Work Order Form", to: "/letter/work-order", total: 4, pending: 0, today: 4, overdue: 0, donePct: 100, onTimePct: 100 },
+                ],
+              },
+              {
+                key: "petty_cash",
+                title: "Petty Cash",
+                subtitle: "Credits, Expenses & Net Available Balance",
+                icon: Wallet,
+                iconBg: "bg-teal-600 text-white",
+                launchTo: "/petty-cash",
+                launchLabel: "Launch Petty Cash",
+                total: Math.round(stats.pettyCashTotalCredits || 0),
+                pending: Math.round(stats.pettyCashTotalExpenses || 0),
+                today: Math.round((stats.pettyCashTotalCredits || 0) - (stats.pettyCashTotalExpenses || 0)),
+                overdue: 0,
+                donePct: pct(stats.pettyCashTotalExpenses, stats.pettyCashTotalCredits || 1),
+                onTimePct: 100,
+                steps: [
+                  { name: "System Flow", to: "/petty-cash/system-flow", total: Math.round(stats.pettyCashTotalCredits || 0), pending: Math.round(stats.pettyCashTotalExpenses || 0), today: Math.round((stats.pettyCashTotalCredits || 0) - (stats.pettyCashTotalExpenses || 0)), overdue: 0, donePct: 100, onTimePct: 100 },
+                  { name: "Petty Dashboard", to: "/petty-cash", total: Math.round(stats.pettyCashTotalCredits || 0), pending: Math.round(stats.pettyCashTotalExpenses || 0), today: Math.round((stats.pettyCashTotalCredits || 0) - (stats.pettyCashTotalExpenses || 0)), overdue: 0, donePct: pct(stats.pettyCashTotalExpenses, stats.pettyCashTotalCredits || 1), onTimePct: 100 },
+                  { name: "Add Credit", to: "/petty-cash/add-credit", total: Math.round(stats.pettyCashTotalCredits || 0), pending: 0, today: Math.round(stats.pettyCashTotalCredits || 0), overdue: 0, donePct: 100, onTimePct: 100 },
+                  { name: "Expenses", to: "/petty-cash/expenses", total: Math.round(stats.pettyCashTotalExpenses || 0), pending: 0, today: Math.round(stats.pettyCashTotalExpenses || 0), overdue: 0, donePct: pct(stats.pettyCashTotalExpenses, stats.pettyCashTotalCredits || 1), onTimePct: 100 },
+                  { name: "Ledger", to: "/petty-cash/ledger", total: Math.round(stats.pettyCashTotalCredits || 0), pending: Math.round(stats.pettyCashTotalExpenses || 0), today: Math.round((stats.pettyCashTotalCredits || 0) - (stats.pettyCashTotalExpenses || 0)), overdue: 0, donePct: pct(stats.pettyCashTotalExpenses, stats.pettyCashTotalCredits || 1), onTimePct: 100 },
+                  { name: "Summary", to: "/petty-cash/summary", total: Math.round(stats.pettyCashTotalCredits || 0), pending: Math.round(stats.pettyCashTotalExpenses || 0), today: Math.round((stats.pettyCashTotalCredits || 0) - (stats.pettyCashTotalExpenses || 0)), overdue: 0, donePct: pct(stats.pettyCashTotalExpenses, stats.pettyCashTotalCredits || 1), onTimePct: 100 },
+                  { name: "Petty Settings", to: "/petty-cash/settings", total: 0, pending: 0, today: 0, overdue: 0, donePct: 100, onTimePct: 100 },
+                ],
+              },
+              {
+                key: "help_slip",
+                title: "Help Slip",
+                subtitle: "Internal Support Requests & Resolution",
+                icon: HelpCircle,
+                iconBg: "bg-pink-600 text-white",
+                launchTo: "/dashboard/help-slip",
+                launchLabel: "Launch Help Slip",
+                total: hsTotal,
+                pending: hsPending,
+                today: hsPending,
+                overdue: 0,
+                donePct: pct(hsDone, hsTotal),
+                onTimePct: pct(hsDone, hsTotal),
+                steps: [
+                  { name: "Help Slip Requests", to: "/dashboard/help-slip", total: hsTotal, pending: hsPending, today: hsPending, overdue: 0, donePct: pct(hsDone, hsTotal), onTimePct: pct(hsDone, hsTotal) },
+                ],
+              },
+              {
+                key: "daily_scheduler",
+                title: "Daily Scheduler",
+                subtitle: "Scheduled Daily Tasks & Completion Rate",
+                icon: CalendarCheck,
+                iconBg: "bg-amber-600 text-white",
+                launchTo: "/daily-scheduler",
+                launchLabel: "Launch Daily Scheduler",
+                total: dsTotal,
+                pending: dsPending,
+                today: dsTotal,
+                overdue: 0,
+                donePct: pct(dsDone, dsTotal),
+                onTimePct: stats.dailyCompletionRate || 0,
+                steps: [
+                  { name: "Daily Tasks", to: "/daily-scheduler", total: dsTotal, pending: dsPending, today: dsTotal, overdue: 0, donePct: pct(dsDone, dsTotal), onTimePct: stats.dailyCompletionRate || 0 },
+                ],
+              },
+              {
+                key: "transport",
+                title: "Transport Reporting",
+                subtitle: "Fleet, Trips, Diesel & Freight Analytics",
+                icon: Truck,
+                iconBg: "bg-blue-600 text-white",
+                launchTo: "/transport-system/dashboard",
+                launchLabel: "Launch Transport Reporting",
+                total: transportStats.totalTrips,
+                pending: transportStats.totalBalance > 0 ? 1 : 0,
+                today: transportStats.activeTrucks,
+                overdue: 0,
+                donePct: pct(transportStats.totalAdvance, transportStats.totalFreight || 1),
+                onTimePct: transportStats.activeTrucks > 0 ? 100 : 0,
+                steps: [
+                  { name: "Trip Reports", to: "/transport-system/truck-reports", total: transportStats.totalTrips, pending: 0, today: transportStats.totalTrips, overdue: 0, donePct: 100, onTimePct: 100 },
+                  { name: "Active Fleet", to: "/transport-system/dashboard", total: transportStats.activeTrucks, pending: 0, today: transportStats.activeTrucks, overdue: 0, donePct: 100, onTimePct: 100 },
+                  { name: "Freight & Balance", to: "/transport-system/truck-reports", total: Math.round(transportStats.totalFreight), pending: Math.round(transportStats.totalBalance), today: Math.round(transportStats.totalAdvance), overdue: 0, donePct: pct(transportStats.totalAdvance, transportStats.totalFreight || 1), onTimePct: 100 },
+                ],
+              },
+              {
+                key: "coal",
+                title: "Coal System",
+                subtitle: "Auction, DO Master, Allotment, Truck Dispatch & Invoices",
+                icon: Flame,
+                iconBg: "bg-red-600 text-white",
+                launchTo: "/coal-system/dashboard",
+                launchLabel: "Launch Coal System",
+                total: coalStats.soValid + coalStats.soExpired + coalStats.doMasterCount + coalStats.truckTotalCount,
+                pending: coalStats.truckPendingCount + coalStats.paExpired,
+                today: coalStats.doMasterCount,
+                overdue: coalStats.soExpired,
+                donePct: pct(coalStats.truckDoneCount + coalStats.soValid, coalStats.truckTotalCount + coalStats.soValid + coalStats.soExpired),
+                onTimePct: pct(coalStats.soValid + coalStats.paValid, coalStats.soValid + coalStats.soExpired + coalStats.paValid + coalStats.paExpired),
+                steps: [
+                  { name: "Sales Orders", to: "/coal-system/sales-order", total: coalStats.soValid + coalStats.soExpired, pending: coalStats.soExpired, today: coalStats.soValid, overdue: coalStats.soExpired, donePct: pct(coalStats.soValid, coalStats.soValid + coalStats.soExpired), onTimePct: pct(coalStats.soValid, coalStats.soValid + coalStats.soExpired) },
+                  { name: "Payment Advices", to: "/coal-system/secl-payment-advice", total: coalStats.paValid + coalStats.paExpired, pending: coalStats.paExpired, today: coalStats.paValid, overdue: coalStats.paExpired, donePct: pct(coalStats.paValid, coalStats.paValid + coalStats.paExpired), onTimePct: pct(coalStats.paValid, coalStats.paValid + coalStats.paExpired) },
+                  { name: "DO Master", to: "/coal-system/dispatch", total: coalStats.doMasterCount, pending: 0, today: coalStats.doMasterCount, overdue: 0, donePct: coalStats.doMasterCount > 0 ? 100 : 0, onTimePct: 100 },
+                  { name: "DO Allotment", to: "/coal-system/dispatch", total: coalStats.doAllotCount, pending: 0, today: coalStats.doAllotCount, overdue: 0, donePct: coalStats.doAllotCount > 0 ? 100 : 0, onTimePct: 100 },
+                  { name: "Truck wise Dispatch", to: "/coal-system/dispatch", total: coalStats.truckTotalCount, pending: coalStats.truckPendingCount, today: coalStats.truckPendingCount, overdue: 0, donePct: pct(coalStats.truckDoneCount, coalStats.truckTotalCount), onTimePct: pct(coalStats.truckDoneCount, coalStats.truckTotalCount) },
+                  { name: "SECL Intimation", to: "/coal-system/secl-intimation", total: Math.round(coalStats.seclQty), pending: 0, today: Math.round(coalStats.seclQty), overdue: 0, donePct: coalStats.seclQty > 0 ? 100 : 0, onTimePct: 100 },
+                ],
+              },
+              {
+                key: "mis_reports",
+                title: "MIS Reports",
+                subtitle: "Today Tasks, Pending Tasks, Commitments & KPI/KRA",
+                icon: Activity,
+                iconBg: "bg-cyan-600 text-white",
+                launchTo: "/mis-reports/dashboard",
+                launchLabel: "Launch MIS Reports",
+                total: dsTotal,
+                pending: dsPending,
+                today: dsTotal,
+                overdue: 0,
+                donePct: stats.dailyCompletionRate || 0,
+                onTimePct: stats.dailyCompletionRate || 0,
+                steps: [
+                  { name: "MIS Dashboard", to: "/mis-reports/dashboard", total: dsTotal, pending: dsPending, today: dsTotal, overdue: 0, donePct: stats.dailyCompletionRate || 0, onTimePct: stats.dailyCompletionRate || 0 },
+                  { name: "Today & Pending Tasks", to: "/mis-reports/today-tasks", total: dsTotal, pending: dsPending, today: dsTotal, overdue: 0, donePct: stats.dailyCompletionRate || 0, onTimePct: stats.dailyCompletionRate || 0 },
+                  { name: "KPI / KRA & Dept", to: "/mis-reports/kpi-kra", total: stats.uniqueDepts || 0, pending: 0, today: stats.uniqueDepts || 0, overdue: 0, donePct: 100, onTimePct: 100 },
+                ],
+              },
+              {
+                key: "inventory",
+                title: "Inventory (IMS)",
+                subtitle: "Stock, Indents, Purchase Orders & Issues",
+                icon: Briefcase,
+                iconBg: "bg-orange-600 text-white",
+                launchTo: "/ims/dashboard",
+                launchLabel: "Launch Inventory (IMS)",
+                total: 0,
+                pending: 0,
+                today: 0,
+                overdue: 0,
+                donePct: 0,
+                onTimePct: 0,
+                steps: [
+                  { name: "IMS Dashboard", to: "/ims/dashboard", total: 0, pending: 0, today: 0, overdue: 0, donePct: 0, onTimePct: 0 },
+                  { name: "Stock & Items", to: "/ims/stock", total: 0, pending: 0, today: 0, overdue: 0, donePct: 0, onTimePct: 0 },
+                  { name: "Indents & POs", to: "/ims/indents", total: 0, pending: 0, today: 0, overdue: 0, donePct: 0, onTimePct: 0 },
+                ],
+              },
+              {
+                key: "dhaatu_sponge",
+                title: "Hindustan Dhaatu Ltd (Sponge) Report",
+                subtitle: "Stock, Transfer, Production, Sauda & MIS",
+                icon: TrendingUp,
+                iconBg: "bg-red-700 text-white",
+                launchTo: "/plant/stock",
+                launchLabel: "Launch Dhaatu Sponge Report",
+                total: 7,
+                pending: 0,
+                today: 7,
+                overdue: 0,
+                donePct: 100,
+                onTimePct: 100,
+                steps: [
+                  { name: "Stock & Transfer", to: "/plant/stock", total: 2, pending: 0, today: 2, overdue: 0, donePct: 100, onTimePct: 100 },
+                  { name: "Production & Production 2", to: "/plant/production", total: 2, pending: 0, today: 2, overdue: 0, donePct: 100, onTimePct: 100 },
+                  { name: "Sauda & MIS Report", to: "/plant/mis-report", total: 3, pending: 0, today: 3, overdue: 0, donePct: 100, onTimePct: 100 },
+                ],
+              },
+              {
+                key: "nandan_smelters",
+                title: "Nandan Smelters Pvt Ltd Report",
+                subtitle: "Stock, Transfer, Production, Sauda & MIS",
+                icon: Landmark,
+                iconBg: "bg-slate-700 text-white",
+                launchTo: "/nandan-smelter/stock",
+                launchLabel: "Launch Nandan Smelters Report",
+                total: 7,
+                pending: 0,
+                today: 7,
+                overdue: 0,
+                donePct: 100,
+                onTimePct: 100,
+                steps: [
+                  { name: "Stock & Transfer", to: "/nandan-smelter/stock", total: 2, pending: 0, today: 2, overdue: 0, donePct: 100, onTimePct: 100 },
+                  { name: "Production & Production 2", to: "/nandan-smelter/production", total: 2, pending: 0, today: 2, overdue: 0, donePct: 100, onTimePct: 100 },
+                  { name: "Sauda & MIS Report", to: "/nandan-smelter/mis-report", total: 3, pending: 0, today: 3, overdue: 0, donePct: 100, onTimePct: 100 },
+                ],
+              },
+              {
+                key: "dhaatu_billet",
+                title: "Hindustan Dhaatu Ltd (Billet) Report",
+                subtitle: "Billet Production, Sauda & MIS",
+                icon: Shield,
+                iconBg: "bg-zinc-700 text-white",
+                launchTo: "/billet-system/mis-report",
+                launchLabel: "Launch Dhaatu Billet Report",
+                total: 1,
+                pending: 0,
+                today: 1,
+                overdue: 0,
+                donePct: 100,
+                onTimePct: 100,
+                steps: [
+                  { name: "Billet MIS Report", to: "/billet-system/mis-report", total: 1, pending: 0, today: 1, overdue: 0, donePct: 100, onTimePct: 100 },
+                ],
+              },
+              {
+                key: "plant_system",
+                title: "Plant System",
+                subtitle: "MIS Dashboard, Nandan, Sponge, Dhaatu & Billet Reports",
+                icon: Sparkles,
+                iconBg: "bg-red-600 text-white",
+                launchTo: "/plant-reports/mis",
+                launchLabel: "Launch Plant System",
+                total: 9,
+                pending: 0,
+                today: 9,
+                overdue: 0,
+                donePct: 100,
+                onTimePct: 100,
+                steps: [
+                  { name: "MIS Dashboard", to: "/plant-reports/mis", total: 1, pending: 0, today: 1, overdue: 0, donePct: 100, onTimePct: 100 },
+                  { name: "Plant Wise Reports", to: "/plant-reports/nandan", total: 6, pending: 0, today: 6, overdue: 0, donePct: 100, onTimePct: 100 },
+                  { name: "Combined & History", to: "/plant-reports/combined", total: 2, pending: 0, today: 2, overdue: 0, donePct: 100, onTimePct: 100 },
+                ],
+              },
+              {
+                key: "global_settings",
+                title: "Global Settings",
+                subtitle: "Users, Roles, Departments & Access Control",
+                icon: Settings2,
+                iconBg: "bg-slate-800 text-white",
+                launchTo: "/dashboard/global-settings",
+                launchLabel: "Launch Global Settings",
+                total: stats.uniqueNames || 0,
+                pending: 0,
+                today: stats.activeStatusCount || 0,
+                overdue: 0,
+                donePct: pct(stats.activeStatusCount, stats.uniqueNames || 1),
+                onTimePct: 100,
+                steps: [
+                  { name: "Users & Roles", to: "/dashboard/global-settings", total: stats.uniqueNames || 0, pending: 0, today: stats.uniqueRoles || 0, overdue: 0, donePct: pct(stats.activeStatusCount, stats.uniqueNames || 1), onTimePct: 100 },
+                  { name: "Departments & Status", to: "/dashboard/global-settings", total: stats.uniqueDepts || 0, pending: 0, today: stats.activeStatusCount || 0, overdue: 0, donePct: 100, onTimePct: 100 },
+                ],
+              },
+            ];
+
+            return modules.map((mod) => {
+              const Icon = mod.icon;
+              const isExpanded = expandedModules[mod.key] !== false;
+              const ringStyle = (val, color) => ({
+                background: `conic-gradient(${color} ${val * 3.6}deg, #e2e8f0 0deg)`,
+              });
+
+              return (
+                <div key={mod.key} className="bg-white rounded-2xl p-5 sm:p-6 shadow-xs border border-slate-200/80 space-y-5">
+                  {/* Header */}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <div className={`h-11 w-11 rounded-xl ${mod.iconBg} flex items-center justify-center shrink-0 shadow-xs`}>
+                        <Icon size={22} />
+                      </div>
+                      <div className="min-w-0">
+                        <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">{mod.title}</h2>
+                        <p className="text-xs text-slate-500 font-medium">{mod.steps.length} workflow steps · {mod.subtitle}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => toggleModuleSteps(mod.key)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
                       >
-                        {transportStats.chartData.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={entry.fill} />
+                        {isExpanded ? "Hide steps" : "Show steps"}
+                        {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                      </button>
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                        ACTIVE
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* 4 Summary KPIs */}
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div className="bg-slate-50/80 border border-slate-200/70 rounded-xl p-3.5">
+                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">TOTAL TASK / RECORDS</span>
+                      <div className="text-xl font-black text-slate-900 mt-1">{mod.total.toLocaleString("en-IN")}</div>
+                    </div>
+                    <div className="bg-slate-50/80 border border-slate-200/70 rounded-xl p-3.5">
+                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">TOTAL PENDING</span>
+                      <div className="text-xl font-black text-blue-600 mt-1">{mod.pending.toLocaleString("en-IN")}</div>
+                    </div>
+                    <div className="bg-slate-50/80 border border-slate-200/70 rounded-xl p-3.5">
+                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">ACTIVE / TODAY</span>
+                      <div className="text-xl font-black text-amber-600 mt-1">{mod.today.toLocaleString("en-IN")}</div>
+                    </div>
+                    <div className="bg-slate-50/80 border border-slate-200/70 rounded-xl p-3.5">
+                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">OVERDUE / EXPIRED</span>
+                      <div className="text-xl font-black text-rose-600 mt-1">{mod.overdue.toLocaleString("en-IN")}</div>
+                    </div>
+                  </div>
+
+                  {/* 2 Circular Progress Rings */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="bg-slate-50/70 border border-slate-200/70 rounded-xl p-3.5 flex items-center gap-4">
+                      <div className="w-12 h-12 rounded-full flex items-center justify-center shrink-0" style={ringStyle(mod.donePct, "#2563eb")}>
+                        <div className="w-9 h-9 rounded-full bg-white"></div>
+                      </div>
+                      <div>
+                        <div className="text-lg font-black text-slate-900">{mod.donePct}%</div>
+                        <div className="text-xs font-medium text-slate-500">Total done %</div>
+                      </div>
+                    </div>
+                    <div className="bg-slate-50/70 border border-slate-200/70 rounded-xl p-3.5 flex items-center gap-4">
+                      <div className="w-12 h-12 rounded-full flex items-center justify-center shrink-0" style={ringStyle(mod.onTimePct, "#10b981")}>
+                        <div className="w-9 h-9 rounded-full bg-white"></div>
+                      </div>
+                      <div>
+                        <div className="text-lg font-black text-slate-900">{mod.onTimePct}%</div>
+                        <div className="text-xs font-medium text-slate-500">Total done % on time</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Steps in this System */}
+                  {isExpanded && (
+                    <div className="space-y-3">
+                      <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                        STEPS IN THIS SYSTEM ({mod.steps.length})
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+                        {mod.steps.map((step) => (
+                          <div key={step.name} className="bg-white border border-slate-200/90 rounded-xl p-4 shadow-2xs hover:border-red-200 transition-colors space-y-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <h3 className="text-sm font-bold text-slate-900 truncate">{step.name}</h3>
+                              <Link
+                                to={step.to}
+                                className="px-2.5 py-1 rounded-full text-[11px] font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-200/80 shrink-0 transition-colors"
+                              >
+                                Open step
+                              </Link>
+                            </div>
+                            <div className="grid grid-cols-4 gap-1.5 text-center">
+                              <div className="bg-slate-50 rounded-lg py-1.5 px-1 border border-slate-100">
+                                <span className="text-[9px] font-semibold text-slate-400 block">Total</span>
+                                <span className="text-xs font-black text-slate-800">{step.total.toLocaleString("en-IN")}</span>
+                              </div>
+                              <div className="bg-slate-50 rounded-lg py-1.5 px-1 border border-slate-100">
+                                <span className="text-[9px] font-semibold text-slate-400 block">Pending</span>
+                                <span className="text-xs font-black text-blue-600">{step.pending.toLocaleString("en-IN")}</span>
+                              </div>
+                              <div className="bg-slate-50 rounded-lg py-1.5 px-1 border border-slate-100">
+                                <span className="text-[9px] font-semibold text-slate-400 block">Today</span>
+                                <span className="text-xs font-black text-amber-600">{step.today.toLocaleString("en-IN")}</span>
+                              </div>
+                              <div className="bg-slate-50 rounded-lg py-1.5 px-1 border border-slate-100">
+                                <span className="text-[9px] font-semibold text-slate-400 block">Overdue</span>
+                                <span className="text-xs font-black text-rose-600">{step.overdue.toLocaleString("en-IN")}</span>
+                              </div>
+                            </div>
+                            <div className="space-y-1.5 pt-1">
+                              <div>
+                                <div className="flex justify-between text-[10px] font-semibold text-slate-500 mb-0.5">
+                                  <span>Done %</span>
+                                  <span className="text-slate-800 font-bold">{step.donePct}%</span>
+                                </div>
+                                <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                                  <div className="h-full bg-blue-600 rounded-full" style={{ width: `${step.donePct}%` }}></div>
+                                </div>
+                              </div>
+                              <div>
+                                <div className="flex justify-between text-[10px] font-semibold text-slate-500 mb-0.5">
+                                  <span>Done % on time</span>
+                                  <span className="text-slate-800 font-bold">{step.onTimePct}%</span>
+                                </div>
+                                <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                                  <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${step.onTimePct}%` }}></div>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
                         ))}
-                      </Pie>
-                      <Tooltip content={<CustomTooltip />} />
-                      <Legend iconType="circle" wrapperStyle={{ fontSize: 11, paddingTop: 4 }} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                )}
-              </div>
-            </div>
+                      </div>
+                    </div>
+                  )}
 
-            <Link 
-              to="/transport-system/dashboard" 
-              className="flex items-center justify-center w-full py-2.5 px-4 bg-blue-50 text-blue-700 font-black text-xs sm:text-sm rounded-xl hover:bg-blue-600 hover:text-white transition-all shadow-2xs mt-auto group-hover:shadow-md"
-            >
-              Open Transport Module <ArrowRight size={14} className="ml-1.5" />
-            </Link>
+                  {/* Bottom Full-Width Red CTA */}
+                  <Link
+                    to={mod.launchTo}
+                    className="flex items-center justify-center gap-2 w-full py-3 px-4 bg-[#e7000b] hover:bg-[#c50009] text-white font-black text-xs sm:text-sm rounded-xl transition-all shadow-xs"
+                  >
+                    <span>{mod.launchLabel}</span>
+                    <ArrowRight size={15} />
+                  </Link>
+                </div>
+              );
+            });
+          })()}
           </div>
-
-          {/* ═════ 2. COAL SYSTEM ═════ */}
-          <div className="bg-white rounded-2xl p-5 shadow-xs border border-red-200/80 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group">
-            <div>
-              <div className="flex items-center justify-between gap-3 mb-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-10 w-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0 shadow-2xs group-hover:bg-red-600 group-hover:text-white transition-colors">
-                    <Flame size={20} />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">Coal System</h2>
-                    <p className="text-xs text-slate-500 font-medium truncate">Auction, DO & Extracted Coal</p>
-                  </div>
-                </div>
-                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-red-50 text-red-700 shrink-0">
-                  {coalStats.soValid} Active DO
-                </span>
-              </div>
-
-              {/* Coal Metrics Grid */}
-              <div className="grid grid-cols-2 gap-2 mb-3">
-                <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-center">
-                  <span className="text-xs font-bold text-slate-500 uppercase">Valid Advices</span>
-                  <div className="text-base font-black text-emerald-600 mt-0.5">{coalStats.paValid}</div>
-                </div>
-                <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-center">
-                  <span className="text-xs font-bold text-slate-500 uppercase">Expired DO</span>
-                  <div className="text-base font-black text-rose-600 mt-0.5">{coalStats.soExpired}</div>
-                </div>
-                <div className="bg-amber-50/60 p-2.5 rounded-xl border border-amber-100 text-center col-span-2">
-                  <span className="text-xs font-bold text-amber-700 uppercase">SECL Allotted Qty</span>
-                  <div className="text-base font-black text-amber-800 mt-0.5">{coalStats.seclQty.toLocaleString('en-IN')} MT</div>
-                </div>
-              </div>
-
-              {/* Dispatch 3-Tab Analytics Strip */}
-              <div className="grid grid-cols-3 gap-1.5 mb-3">
-                <div className="bg-red-50/50 p-2 rounded-xl border border-red-100 text-center">
-                  <span className="text-[10px] font-bold text-red-700 uppercase block truncate">DO Master</span>
-                  <div className="text-sm font-black text-slate-800 mt-0.5">{coalStats.doMasterCount}</div>
-                  <div className="text-[10px] font-semibold text-slate-500 truncate">{coalStats.doMasterQty.toLocaleString('en-IN')} MT</div>
-                </div>
-                <div className="bg-blue-50/50 p-2 rounded-xl border border-blue-100 text-center">
-                  <span className="text-[10px] font-bold text-blue-700 uppercase block truncate">DO Allotment</span>
-                  <div className="text-sm font-black text-slate-800 mt-0.5">{coalStats.doAllotCount}</div>
-                  <div className="text-[10px] font-semibold text-slate-500 truncate">{coalStats.doAllotQty.toLocaleString('en-IN')} MT</div>
-                </div>
-                <div className="bg-emerald-50/50 p-2 rounded-xl border border-emerald-100 text-center">
-                  <span className="text-[10px] font-bold text-emerald-700 uppercase block truncate">Truck Dispatch</span>
-                  <div className="text-sm font-black text-slate-800 mt-0.5">{coalStats.truckTotalCount}</div>
-                  <div className="text-[10px] font-semibold text-slate-500 truncate">{coalStats.truckPendingCount}P / {coalStats.truckDoneCount}D • {coalStats.truckDispatchedQty.toLocaleString('en-IN')} MT</div>
-                </div>
-              </div>
-
-              {/* Coal Mini Pie */}
-              <div className="h-28 w-full mb-3 flex items-center justify-center">
-                {coalStats.loading ? (
-                  <Loader2 className="animate-spin text-red-300 h-6 w-6" />
-                ) : (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={coalStats.distData}
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={28}
-                        outerRadius={45}
-                        paddingAngle={3}
-                        dataKey="value"
-                        stroke="none"
-                      >
-                        {coalStats.distData.map((_, index) => (
-                          <Cell key={`cell-${index}`} fill={['#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#8b5cf6'][index % 5]} />
-                        ))}
-                      </Pie>
-                      <Tooltip content={<CustomTooltip />} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                )}
-              </div>
-            </div>
-
-            <Link 
-              to="/coal-system/dashboard" 
-              className="flex items-center justify-center w-full py-2.5 px-4 bg-red-50 text-red-700 font-black text-xs sm:text-sm rounded-xl hover:bg-red-600 hover:text-white transition-all shadow-2xs mt-auto group-hover:shadow-md"
-            >
-              Open Coal Module <ArrowRight size={14} className="ml-1.5" />
-            </Link>
-          </div>
-
-          {/* ═════ 3. CHECKLIST TASKS ═════ */}
-          <div className="bg-white rounded-2xl p-5 shadow-xs border border-blue-200/80 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group">
-            <div>
-              <div className="flex items-center justify-between gap-3 mb-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-10 w-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 shadow-2xs group-hover:bg-blue-600 group-hover:text-white transition-colors">
-                    <CheckSquare size={20} />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">Checklist Tasks</h2>
-                    <p className="text-xs text-slate-500 font-medium truncate">Daily Operational Checklist</p>
-                  </div>
-                </div>
-                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 shrink-0">
-                  Checklist
-                </span>
-              </div>
-              
-              <div className="h-44 w-full mb-3">
-                {stats.loading ? (
-                  <div className="w-full h-full flex items-center justify-center">
-                    <Loader2 className="animate-spin text-blue-300 h-6 w-6" />
-                  </div>
-                ) : (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={stats.checklistData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                      <XAxis dataKey="name" tick={{ fontSize: 10 }} interval={0} />
-                      <YAxis tick={{ fontSize: 10 }} />
-                      <Tooltip content={<CustomTooltip />} />
-                      <Bar dataKey="value" radius={[4, 4, 0, 0]}>
-                        {stats.checklistData.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={entry.fill} />
-                        ))}
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
-                )}
-              </div>
-            </div>
-
-            <Link 
-              to="/dashboard/admin" 
-              className="flex items-center justify-center w-full py-2.5 px-4 bg-blue-50 text-blue-700 font-black text-xs sm:text-sm rounded-xl hover:bg-blue-600 hover:text-white transition-all shadow-2xs mt-auto group-hover:shadow-md"
-            >
-              Open Module <ArrowRight size={14} className="ml-1.5" />
-            </Link>
-          </div>
-
-          {/* ═════ 4. DELEGATION TASKS ═════ */}
-          <div className="bg-white rounded-2xl p-5 shadow-xs border border-indigo-200/80 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group">
-            <div>
-              <div className="flex items-center justify-between gap-3 mb-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-10 w-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 shadow-2xs group-hover:bg-indigo-600 group-hover:text-white transition-colors">
-                    <Briefcase size={20} />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">Delegation Tasks</h2>
-                    <p className="text-xs text-slate-500 font-medium truncate">Delegated Work Orders</p>
-                  </div>
-                </div>
-                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 shrink-0">
-                  Delegation
-                </span>
-              </div>
-              
-              <div className="h-44 w-full mb-3">
-                {stats.loading ? (
-                  <div className="w-full h-full flex items-center justify-center">
-                    <Loader2 className="animate-spin text-indigo-300 h-6 w-6" />
-                  </div>
-                ) : (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={stats.delegationData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                      <XAxis dataKey="name" tick={{ fontSize: 10 }} interval={0} />
-                      <YAxis tick={{ fontSize: 10 }} />
-                      <Tooltip content={<CustomTooltip />} />
-                      <Bar dataKey="value" radius={[4, 4, 0, 0]}>
-                        {stats.delegationData.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={entry.fill} />
-                        ))}
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
-                )}
-              </div>
-            </div>
-
-            <Link 
-              to="/dashboard/admin" 
-              className="flex items-center justify-center w-full py-2.5 px-4 bg-indigo-50 text-indigo-700 font-black text-xs sm:text-sm rounded-xl hover:bg-indigo-600 hover:text-white transition-all shadow-2xs mt-auto group-hover:shadow-md"
-            >
-              Open Module <ArrowRight size={14} className="ml-1.5" />
-            </Link>
-          </div>
-
-          {/* ═════ 5. RENT MANAGEMENT TRACKER ═════ */}
-          <div className="bg-white rounded-2xl p-5 shadow-xs border border-emerald-200/80 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group">
-            <div>
-              <div className="flex items-center justify-between gap-3 mb-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 shadow-2xs group-hover:bg-emerald-600 group-hover:text-white transition-colors">
-                    <Banknote size={20} />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">Rent Management</h2>
-                    <p className="text-xs text-slate-500 font-medium truncate">Tenants & Monthly Rent</p>
-                  </div>
-                </div>
-                <select
-                  value={rentMonth}
-                  onChange={(e) => setRentMonth(e.target.value)}
-                  className="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1 outline-none cursor-pointer shrink-0"
-                >
-                  {['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map(m => (
-                    <option key={m} value={m}>{m}</option>
-                  ))}
-                </select>
-              </div>
-              
-              <div className="grid grid-cols-2 gap-2 mb-3">
-                <div className="bg-emerald-50/50 p-2.5 rounded-xl border border-emerald-100 text-center col-span-2">
-                  <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Tenants</span>
-                  <div className="text-xl font-black text-slate-800 mt-0.5">{rentStats.total || 0}</div>
-                </div>
-                <div className="bg-orange-50 p-2.5 rounded-xl border border-orange-100 text-center">
-                  <span className="text-xs font-bold text-orange-600">Pending</span>
-                  <div className="text-base font-black text-orange-700 mt-0.5">{rentStats.pending || 0}</div>
-                </div>
-                <div className="bg-green-50 p-2.5 rounded-xl border border-green-100 text-center">
-                  <span className="text-xs font-bold text-green-600">On Time</span>
-                  <div className="text-base font-black text-green-700 mt-0.5">{rentStats.onTime || 0}</div>
-                </div>
-                <div className="bg-blue-50 p-2.5 rounded-xl border border-blue-100 text-center">
-                  <span className="text-xs font-bold text-blue-600">Received</span>
-                  <div className="text-base font-black text-blue-700 mt-0.5">{rentStats.done || 0}</div>
-                </div>
-                <div className="bg-red-50 p-2.5 rounded-xl border border-red-100 text-center">
-                  <span className="text-xs font-bold text-red-600">Delay</span>
-                  <div className="text-base font-black text-red-700 mt-0.5">{rentStats.delay || 0}</div>
-                </div>
-              </div>
-            </div>
-
-            <Link 
-              to="/dashboard/rent-tracker/dashboard" 
-              className="flex items-center justify-center w-full py-2.5 px-4 bg-emerald-50 text-emerald-700 font-black text-xs sm:text-sm rounded-xl hover:bg-emerald-600 hover:text-white transition-all shadow-2xs mt-auto group-hover:shadow-md"
-            >
-              Open Rent Dashboard <ArrowRight size={14} className="ml-1.5" />
-            </Link>
-          </div>
-
-          {/* ═════ 6. HR SYSTEM ═════ */}
-          <div className="bg-white rounded-2xl p-5 shadow-xs border border-orange-200/80 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group">
-            <div>
-              <div className="flex items-center justify-between gap-3 mb-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-10 w-10 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center shrink-0 shadow-2xs group-hover:bg-orange-600 group-hover:text-white transition-colors">
-                    <UserRound size={20} />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">HR System</h2>
-                    <p className="text-xs text-slate-500 font-medium truncate">Staff, Attendance & Payroll</p>
-                  </div>
-                </div>
-                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-orange-50 text-orange-700 shrink-0">
-                  {stats.hrTotalEmployees} Staff
-                </span>
-              </div>
-              
-              <div className="grid grid-cols-3 gap-2 mb-3">
-                <div className="rounded-xl border border-emerald-100 bg-emerald-50/40 p-2.5 text-center">
-                  <span className="text-[11px] font-bold text-slate-600 block truncate">Today Present</span>
-                  <div className="text-base font-black text-emerald-600 mt-0.5">
-                    {(stats.hrMetrics.attendance || []).find(i => i.name === 'Present')?.value || 0}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-rose-100 bg-rose-50/40 p-2.5 text-center">
-                  <span className="text-[11px] font-bold text-slate-600 block truncate">Total Absent</span>
-                  <div className="text-base font-black text-rose-600 mt-0.5">
-                    {(stats.hrMetrics.attendance || []).find(i => i.name === 'Absent')?.value || 0}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-orange-100 bg-orange-50/40 p-2.5 text-center">
-                  <span className="text-[11px] font-bold text-slate-600 block truncate">Pending Leaves</span>
-                  <div className="text-base font-black text-orange-600 mt-0.5">
-                    {(stats.hrMetrics.leaves || []).find(i => i.name === 'Pending')?.value || 0}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-orange-100 bg-orange-50/40 p-2.5 col-span-3">
-                  <span className="text-xs font-bold text-slate-600 block">Payroll Status</span>
-                  <div className="text-sm font-black text-purple-700 mt-0.5">
-                    {(stats.hrMetrics.payroll || []).find(i => i.name === 'Processed')?.value > 0 ? 'Processing Active' : 'Monthly Ready'}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <Link 
-              to="/hr/dashboard" 
-              className="flex items-center justify-center w-full py-2.5 px-4 bg-orange-50 text-orange-700 font-black text-xs sm:text-sm rounded-xl hover:bg-orange-600 hover:text-white transition-all shadow-2xs mt-auto group-hover:shadow-md"
-            >
-              Open Module <ArrowRight size={14} className="ml-1.5" />
-            </Link>
-          </div>
-
-          {/* ═════ 7. PETTY CASH ═════ */}
-          <div className="bg-white rounded-2xl p-5 shadow-xs border border-teal-200/80 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group">
-            <div>
-              <div className="flex items-center justify-between gap-3 mb-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-10 w-10 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center shrink-0 shadow-2xs group-hover:bg-teal-600 group-hover:text-white transition-colors">
-                    <Wallet size={20} />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">Petty Cash</h2>
-                    <p className="text-xs text-slate-500 font-medium truncate">Credits vs Expenses</p>
-                  </div>
-                </div>
-                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-teal-50 text-teal-700 shrink-0">
-                  Finance
-                </span>
-              </div>
-              
-              <div className="grid grid-cols-2 gap-2 mb-3">
-                <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-center">
-                  <span className="text-xs font-bold text-slate-500 uppercase">Total Credits</span>
-                  <div className="text-base font-black text-emerald-600 mt-0.5">₹{Math.round(stats.pettyCashTotalCredits / 1000)}k</div>
-                </div>
-                <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-center">
-                  <span className="text-xs font-bold text-slate-500 uppercase">Expenses</span>
-                  <div className="text-base font-black text-rose-600 mt-0.5">₹{Math.round(stats.pettyCashTotalExpenses / 1000)}k</div>
-                </div>
-              </div>
-
-              <div className="h-32 w-full mb-3">
-                {stats.loading ? (
-                  <div className="w-full h-full flex items-center justify-center">
-                    <Loader2 className="animate-spin text-teal-300 h-6 w-6" />
-                  </div>
-                ) : (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={stats.pettyCashData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                      <XAxis dataKey="name" hide />
-                      <YAxis tick={{ fontSize: 10 }} tickFormatter={(val) => `₹${val/1000}k`} />
-                      <Tooltip content={<CustomTooltip />} />
-                      <Legend iconType="circle" wrapperStyle={{ fontSize: 11 }} />
-                      <Bar dataKey="Credits" fill="#14b8a6" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="Expenses" fill="#f43f5e" radius={[4, 4, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                )}
-              </div>
-            </div>
-
-            <Link 
-              to="/petty-cash/dashboard" 
-              className="flex items-center justify-center w-full py-2.5 px-4 bg-teal-50 text-teal-700 font-black text-xs sm:text-sm rounded-xl hover:bg-teal-600 hover:text-white transition-all shadow-2xs mt-auto group-hover:shadow-md"
-            >
-              Open Module <ArrowRight size={14} className="ml-1.5" />
-            </Link>
-          </div>
-
-          {/* ═════ 8. DAILY SCHEDULER ═════ */}
-          <div className="bg-white rounded-2xl p-5 shadow-xs border border-violet-200/80 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group">
-            <div>
-              <div className="flex items-center justify-between gap-3 mb-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-10 w-10 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center shrink-0 shadow-2xs group-hover:bg-violet-600 group-hover:text-white transition-colors">
-                    <CalendarCheck size={20} />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">Daily Scheduler</h2>
-                    <p className="text-xs text-slate-500 font-medium truncate">Time & Task Management</p>
-                  </div>
-                </div>
-                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-violet-50 text-violet-700 shrink-0">
-                  {stats.dailyCompletionRate}% Done
-                </span>
-              </div>
-              
-              <div className="space-y-2 mb-3">
-                <div className="flex justify-between items-center bg-violet-50/50 p-2.5 rounded-xl border border-violet-100/50">
-                  <span className="text-xs font-bold text-slate-600">Total Tasks</span>
-                  <span className="text-sm font-black text-violet-700">{stats.dailyTotalTasks || 0}</span>
-                </div>
-                <div className="flex justify-between items-center bg-emerald-50/50 p-2.5 rounded-xl border border-emerald-100/50">
-                  <span className="text-xs font-bold text-slate-600">Completion Rate</span>
-                  <span className="text-sm font-black text-emerald-700">{stats.dailyCompletionRate || 0}%</span>
-                </div>
-                <div className="flex justify-between items-center bg-rose-50/50 p-2.5 rounded-xl border border-rose-100/50">
-                  <span className="text-xs font-bold text-slate-600">Pending Tasks</span>
-                  <span className="text-sm font-black text-rose-700">{stats.dailyTasksNotDone || 0}</span>
-                </div>
-              </div>
-            </div>
-
-            <Link 
-              to="/daily-scheduler/dashboard" 
-              className="flex items-center justify-center w-full py-2.5 px-4 bg-violet-50 text-violet-700 font-black text-xs sm:text-sm rounded-xl hover:bg-violet-600 hover:text-white transition-all shadow-2xs mt-auto group-hover:shadow-md"
-            >
-              Open Module <ArrowRight size={14} className="ml-1.5" />
-            </Link>
-          </div>
-
-          {/* ═════ 9. DOCUMENT & SUBSTRUCTIONS ═════ */}
-          <div className="bg-white rounded-2xl p-5 shadow-xs border border-cyan-200/80 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group">
-            <div>
-              <div className="flex items-center justify-between gap-3 mb-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-10 w-10 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center shrink-0 shadow-2xs group-hover:bg-cyan-600 group-hover:text-white transition-colors">
-                    <FileText size={20} />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">Document & Substruction</h2>
-                    <p className="text-xs text-slate-500 font-medium truncate">Legal, Insurance & Loans</p>
-                  </div>
-                </div>
-                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-cyan-50 text-cyan-700 shrink-0">
-                  Docs Hub
-                </span>
-              </div>
-              
-              <div className="grid grid-cols-2 gap-2 mb-3">
-                <div className="bg-cyan-50/50 p-2.5 rounded-xl border border-cyan-100/50 text-center">
-                  <span className="text-xs font-bold text-slate-500 block">Total Insurance</span>
-                  <span className="text-sm font-black text-cyan-700 mt-0.5">{stats.docStatsLoading ? "..." : stats.docTotal || 0}</span>
-                </div>
-                <div className="bg-cyan-50/50 p-2.5 rounded-xl border border-cyan-100/50 text-center">
-                  <span className="text-xs font-bold text-slate-500 block">Reminders</span>
-                  <span className="text-sm font-black text-cyan-700 mt-0.5">{stats.docStatsLoading ? "..." : stats.reminderCount || 0}</span>
-                </div>
-                <div className="bg-cyan-50/50 p-2.5 rounded-xl border border-cyan-100/50 text-center">
-                  <span className="text-xs font-bold text-slate-500 block">Car Insurance</span>
-                  <span className="text-sm font-black text-cyan-700 mt-0.5">{stats.docStatsLoading ? "..." : stats.carTotal || 0}</span>
-                </div>
-                <div className="bg-cyan-50/50 p-2.5 rounded-xl border border-cyan-100/50 text-center">
-                  <span className="text-xs font-bold text-slate-500 block">Total Loans</span>
-                  <span className="text-sm font-black text-cyan-700 mt-0.5">{stats.docStatsLoading ? "..." : stats.loanTotal || 0}</span>
-                </div>
-              </div>
-            </div>
-
-            <Link 
-              to="/doc-dashboard" 
-              className="flex items-center justify-center w-full py-2.5 px-4 bg-cyan-50 text-cyan-700 font-black text-xs sm:text-sm rounded-xl hover:bg-cyan-600 hover:text-white transition-all shadow-2xs mt-auto group-hover:shadow-md"
-            >
-              Open Module <ArrowRight size={14} className="ml-1.5" />
-            </Link>
-          </div>
-
-          {/* ═════ 10. HELP SLIP & SUPPORT ═════ */}
-          <div className="bg-white rounded-2xl p-5 shadow-xs border border-rose-200/80 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group">
-            <div>
-              <div className="flex items-center justify-between gap-3 mb-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-10 w-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 shadow-2xs group-hover:bg-rose-600 group-hover:text-white transition-colors">
-                    <HelpCircle size={20} />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">Help Slip</h2>
-                    <p className="text-xs text-slate-500 font-medium truncate">Internal Support Desk</p>
-                  </div>
-                </div>
-                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 shrink-0">
-                  {stats.helpSlipTotal} Requests
-                </span>
-              </div>
-              
-              <div className="h-36 w-full mb-3 flex items-center justify-center">
-                {stats.loading ? (
-                  <Loader2 className="animate-spin text-rose-300 h-6 w-6" />
-                ) : (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie data={stats.helpSlipData} cx="50%" cy="50%" innerRadius={30} outerRadius={48} paddingAngle={4} dataKey="value">
-                        {stats.helpSlipData.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={entry.name === 'Resolved' ? '#10b981' : '#f43f5e'} />
-                        ))}
-                      </Pie>
-                      <Tooltip content={<CustomTooltip />} />
-                      <Legend iconType="circle" wrapperStyle={{ fontSize: 11 }} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                )}
-              </div>
-            </div>
-
-            <Link 
-              to="/dashboard/help-slip" 
-              className="flex items-center justify-center w-full py-2.5 px-4 bg-rose-50 text-rose-700 font-black text-xs sm:text-sm rounded-xl hover:bg-rose-600 hover:text-white transition-all shadow-2xs mt-auto group-hover:shadow-md"
-            >
-              Open Module <ArrowRight size={14} className="ml-1.5" />
-            </Link>
-          </div>
-
-          {/* ═════ 11. LETTERS & WORK ORDERS (NEW) ═════ */}
-          <div className="bg-white rounded-2xl p-5 shadow-xs border border-slate-200/80 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group">
-            <div>
-              <div className="flex items-center justify-between gap-3 mb-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-10 w-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0 shadow-2xs group-hover:bg-red-600 group-hover:text-white transition-colors">
-                    <FileCheck size={20} />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">Letter System</h2>
-                    <p className="text-xs text-slate-500 font-medium truncate">Offer Letters & Work Orders</p>
-                  </div>
-                </div>
-                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-red-50 text-red-700 shrink-0">
-                  Letters
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 mb-3">
-                <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-center">
-                  <span className="text-xs font-bold text-slate-500 uppercase">Issuing Firms</span>
-                  <div className="text-base font-black text-slate-800 mt-0.5">4 Entities</div>
-                </div>
-                <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-center">
-                  <span className="text-xs font-bold text-slate-500 uppercase">PDF Engine</span>
-                  <div className="text-base font-black text-emerald-600 mt-0.5">Instant A4</div>
-                </div>
-              </div>
-
-              <div className="space-y-1.5 mb-3 text-xs sm:text-sm">
-                <Link 
-                  to="/letter/offer-letter"
-                  className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 hover:bg-red-50 hover:text-red-700 text-slate-700 font-semibold transition-colors border border-slate-100"
-                >
-                  <span>Coal Offer Letter</span>
-                  <ChevronRight size={15} className="text-slate-400" />
-                </Link>
-                <Link 
-                  to="/letter/work-order"
-                  className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 hover:bg-red-50 hover:text-red-700 text-slate-700 font-semibold transition-colors border border-slate-100"
-                >
-                  <span>Work Order Form</span>
-                  <ChevronRight size={15} className="text-slate-400" />
-                </Link>
-              </div>
-            </div>
-
-            <Link 
-              to="/letter/offer-letter" 
-              className="flex items-center justify-center w-full py-2.5 px-4 bg-slate-100 text-slate-700 font-black text-xs sm:text-sm rounded-xl hover:bg-red-600 hover:text-white transition-all shadow-2xs mt-auto group-hover:shadow-md"
-            >
-              Open Letter Module <ArrowRight size={14} className="ml-1.5" />
-            </Link>
-          </div>
-
-          {/* ═════ 12. GLOBAL SETTINGS ═════ */}
-          <div className="bg-white rounded-2xl p-5 shadow-xs border border-slate-200/80 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group">
-            <div>
-              <div className="flex items-center justify-between gap-3 mb-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-10 w-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 shadow-2xs group-hover:bg-slate-700 group-hover:text-white transition-colors">
-                    <Settings2 size={20} />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">Global Settings</h2>
-                    <p className="text-xs text-slate-500 font-medium truncate">System Configuration</p>
-                  </div>
-                </div>
-                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 shrink-0">
-                  Admin
-                </span>
-              </div>
-              
-              <div className="grid grid-cols-2 gap-2 mb-3">
-                <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-center">
-                  <span className="text-xs font-bold text-slate-500 block">Total Users</span>
-                  <span className="text-sm font-black text-slate-800 mt-0.5">{stats.loading ? "..." : stats.uniqueNames || 0}</span>
-                </div>
-                <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-center">
-                  <span className="text-xs font-bold text-slate-500 block">Total Roles</span>
-                  <span className="text-sm font-black text-slate-800 mt-0.5">{stats.loading ? "..." : stats.uniqueRoles || 0}</span>
-                </div>
-                <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-center">
-                  <span className="text-xs font-bold text-slate-500 block">Departments</span>
-                  <span className="text-sm font-black text-slate-800 mt-0.5">{stats.loading ? "..." : stats.uniqueDepts || 0}</span>
-                </div>
-                <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-center">
-                  <span className="text-xs font-bold text-slate-500 block">Active Status</span>
-                  <span className="text-sm font-black text-emerald-600 mt-0.5">{stats.loading ? "..." : stats.activeStatusCount || 0}</span>
-                </div>
-              </div>
-            </div>
-
-            <Link 
-              to="/dashboard/global-settings" 
-              className="flex items-center justify-center w-full py-2.5 px-4 bg-slate-100 text-slate-700 font-black text-xs sm:text-sm rounded-xl hover:bg-slate-700 hover:text-white transition-all shadow-2xs mt-auto group-hover:shadow-md"
-            >
-              Open Module <ArrowRight size={14} className="ml-1.5" />
-            </Link>
-          </div>
-
         </div>
+
 
       </div>
     </AdminLayout>
