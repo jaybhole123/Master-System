@@ -255,3 +255,103 @@
 
 
 
+
+/* ═══════════════════════════════════════════════════════════
+   GLOBAL RESPONSIVE & OVERFLOW PREVENTION (ALL MODULES)
+   ═══════════════════════════════════════════════════════════ */
+html, body {
+    overflow-x: hidden;
+    max-width: 100%;
+}
+
+.petty-cash-container,
+.plant-system-container,
+.mis-system-root,
+.ims-system-container {
+    max-width: 100%;
+    overflow-x: hidden;
+}
+
+.petty-cash-container .grid > * {
+    min-width: 0;
+}
+
+.petty-cash-container .grid {
+    gap: 0.75rem;
+}
+
+@media (max-width: 1280px) {
+    .petty-cash-container .grid-cols-6 {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    }
+}
+
+@media (max-width: 768px) {
+    .petty-cash-container .grid-cols-6,
+    .petty-cash-container .grid-cols-4,
+    .petty-cash-container .grid-cols-3 {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+}
+
+@media (max-width: 480px) {
+    .petty-cash-container .grid-cols-6,
+    .petty-cash-container .grid-cols-4,
+    .petty-cash-container .grid-cols-3,
+    .petty-cash-container .grid-cols-2 {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+}
+
+@media (max-width: 1366px) {
+    [class*="grid-cols-6"] {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    }
+}
+
+@media (max-width: 768px) {
+    [class*="grid-cols-6"] {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+}
+
+@media (max-width: 480px) {
+    [class*="grid-cols-6"] {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+}
+
+[class*="lg:grid-cols-6"] .truncate,
+[class*="grid-cols-6"] .truncate {
+    overflow: visible !important;
+    text-overflow: unset !important;
+    white-space: normal !important;
+    word-break: break-word;
+}
+
+@media (max-width: 1366px) {
+    [style*="repeat(6, minmax(0, 1fr))"] {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    }
+}
+
+@media (max-width: 768px) {
+    [style*="repeat(6, minmax(0, 1fr))"] {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+}
+
+@media (max-width: 480px) {
+    [style*="repeat(6, minmax(0, 1fr))"] {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+}
+
+@media (max-width: 1280px) {
+    [class*="lg:grid-cols-3"] {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+    [class*="lg:grid-cols-2"] {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+}

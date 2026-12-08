@@ -392,7 +392,7 @@ export default function RentDashboard() {
         </div>
 
         {/* ═══════════ TOP 6 KPI METRICS - SINGLE LINE ═══════════ */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: '10px' }}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-2.5">
           
           {/* 1. TOTAL PROPERTIES */}
           <div className="bg-white rounded-xl p-2.5 sm:py-2.5 sm:px-3 border border-slate-200/80 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col justify-between group min-w-0">

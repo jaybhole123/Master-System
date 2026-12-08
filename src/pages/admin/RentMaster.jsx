@@ -898,7 +898,7 @@ const RentMaster = () => {
         </div>
 
         {/* ═══════════ TOP KPI METRICS - 6 IN SINGLE ROW ═══════════ */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: '10px' }}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-2.5">
           
           {/* 1. Total Properties */}
           <div 

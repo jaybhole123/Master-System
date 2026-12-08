@@ -105,7 +105,7 @@ export default function AssignTask() {
         </div>
 
         {/* Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
           {modules.map((mod) => (
             <button
               key={mod.id}
@@ -132,9 +132,9 @@ export default function AssignTask() {
                 {mod.subLabel}
               </p>
 
-              <div className="mt-auto pt-4 border-t border-dashed border-gray-100 w-full flex justify-between items-center">
+              <div className="mt-auto pt-4 border-t border-dashed border-gray-100 w-full flex flex-wrap justify-between items-center gap-2">
                 <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Module Action</span>
-                <div className={`flex items-center gap-1.5 text-[11px] font-bold ${mod.color} bg-white border border-gray-100 shadow-sm px-3 py-1.5 rounded-md group-hover:bg-gray-50 transition-colors`}>
+                <div className={`flex items-center gap-1.5 text-[11px] font-bold ${mod.color} bg-white border border-gray-100 shadow-sm px-3 py-1.5 rounded-md group-hover:bg-gray-50 transition-colors shrink-0`}>
                   <Plus className="w-3.5 h-3.5" /> Initialize
                 </div>
               </div>
