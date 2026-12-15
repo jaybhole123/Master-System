@@ -402,7 +402,7 @@ const MODULES = [
   {
     id: 'Transport Reporting',
     name: 'Transport Reporting',
-    pages: ['System Flow', 'Dashboard', 'Purchase Truck', 'Fastag', 'Challan', 'Truck Reports']
+    pages: ['System Flow', 'Dashboard', 'Purchase Truck', 'Fastag', 'Challan', 'Truck Reports', 'Monthly Truck Maintenance']
   },
   {
     id: 'Hindustan Dhaatu Ltd (Sponge) Report',
