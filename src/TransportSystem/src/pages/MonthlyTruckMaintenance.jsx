@@ -84,13 +84,13 @@ export default function MonthlyTruckMaintenance() {
       setLoading(true);
       try {
         const [trucksRes, reportsRes, monthlyRes] = await Promise.all([
-          supabase.from('trucks').select('id'),
+          supabase.from('trucks').select('id', { count: 'exact', head: true }),
           supabase.from('truck_reports').select('*').order('date', { ascending: false }),
           supabase.from('monthly_truck_maintenance').select('*').order('month', { ascending: false })
         ]);
 
         if (isMounted) {
-          if (trucksRes.data) setRegisteredTrucksCount(trucksRes.data.length);
+          if (trucksRes.count !== null && trucksRes.count !== undefined) setRegisteredTrucksCount(trucksRes.count);
           if (reportsRes.data) setTripsData(reportsRes.data);
 
           const dbRecords = {};
@@ -99,6 +99,9 @@ export default function MonthlyTruckMaintenance() {
           const staffSet = new Set();
           const driverSet = new Set();
 
+          if (monthlyRes.error) {
+            console.error('Error fetching monthly_truck_maintenance:', monthlyRes.error);
+          }
           if (monthlyRes.data && Array.isArray(monthlyRes.data)) {
             monthlyRes.data.forEach((row) => {
               if (row.month) {
@@ -120,7 +123,14 @@ export default function MonthlyTruckMaintenance() {
             });
           }
 
-          setSavedRecordsMap(dbRecords);
+          let mergedRecords = { ...dbRecords };
+          try {
+            const localBackup = JSON.parse(localStorage.getItem('monthly_truck_maintenance_records') || '{}');
+            mergedRecords = { ...localBackup, ...dbRecords };
+            localStorage.setItem('monthly_truck_maintenance_records', JSON.stringify(mergedRecords));
+          } catch (e) {}
+
+          setSavedRecordsMap(mergedRecords);
 
           setDbOptions({
             amcEmiPerTruck: Array.from(amcSet).filter(Boolean),
@@ -219,9 +229,20 @@ export default function MonthlyTruckMaintenance() {
     return Math.round(freightSum);
   }, [currentMonthTrips]);
 
-  // When selectedMonth changes, load its form data into modal form
+  // When selectedMonth or savedRecordsMap changes, load its form data into modal form
   useEffect(() => {
     if (!selectedMonth) return;
+    const dbSaved = savedRecordsMap[selectedMonth];
+    if (dbSaved) {
+      const items = Array.isArray(dbSaved.otherExpensesItems) && dbSaved.otherExpensesItems.length > 0
+        ? dbSaved.otherExpensesItems
+        : [{ name: '', amount: '' }];
+      setFormData({
+        ...dbSaved,
+        otherExpensesItems: items
+      });
+      return;
+    }
     const storageKey = `truck_monthly_form_${selectedMonth}`;
     const saved = localStorage.getItem(storageKey);
     if (saved) {
@@ -351,12 +372,22 @@ export default function MonthlyTruckMaintenance() {
 
       if (error) {
         console.error('Error saving to monthly_truck_maintenance:', error);
+        alert(`Database save failed: ${error.message}`);
+        return;
       }
     } catch (err) {
       console.error('Exception saving to monthly_truck_maintenance:', err);
+      alert(`Database save error: ${err.message || err}`);
+      return;
     }
 
-    setSavedRecordsMap(prev => ({ ...prev, [selectedMonth]: { ...formData } }));
+    setSavedRecordsMap(prev => {
+      const next = { ...prev, [selectedMonth]: { ...formData } };
+      try {
+        localStorage.setItem('monthly_truck_maintenance_records', JSON.stringify(next));
+      } catch (e) {}
+      return next;
+    });
 
     // Dynamically update dropdown lists with the newly saved values
     setDbOptions(prev => ({
@@ -394,6 +425,7 @@ export default function MonthlyTruckMaintenance() {
       });
 
       let autoFreight = 0;
+      let autoTripExpenses = 0;
       mTrips.forEach(t => {
         const totalF = parseFloat(t.total_freight) || 0;
         if (totalF > 0) {
@@ -403,6 +435,14 @@ export default function MonthlyTruckMaintenance() {
           const tonnage = parseFloat(t.tonnage) || parseFloat(t.weight) || 0;
           autoFreight += Math.round(perMt * tonnage);
         }
+        const tExp = parseFloat(t.total_expenses) || (
+          (parseFloat(t.diesel_amount) || 0) +
+          (parseFloat(t.mines_exp) || 0) +
+          (parseFloat(t.bilty_exp) || 0) +
+          (parseFloat(t.advance) || 0) +
+          (parseFloat(t.fastag) || 0)
+        );
+        autoTripExpenses += tExp;
       });
 
       const saved = savedRecordsMap[month] || null;
@@ -418,15 +458,15 @@ export default function MonthlyTruckMaintenance() {
       if (saved) {
         fleet = parseAmount(saved.fleetCount) || 20;
         otherExp = (saved.otherExpensesItems || []).reduce((acc, i) => acc + parseAmount(i.amount), 0);
-        amc = parseAmount(saved.amcEmiPerTruck) * fleet;
+        amc = parseAmount(saved.amcEmiPerTruck);
         rent = parseAmount(saved.officeRent);
         staff = parseAmount(saved.staffSalary);
-        driver = parseAmount(saved.driverSalaryPerTruck) * fleet;
+        driver = parseAmount(saved.driverSalaryPerTruck);
         emi = parseAmount(saved.monthlyEmi);
         manualRev = parseAmount(saved.manualRevenue);
       }
 
-      const totalExp = otherExp + amc + rent + staff + driver + emi;
+      const totalExp = saved ? (otherExp + amc + rent + staff + driver + emi) : autoTripExpenses;
       const revenue = manualRev > 0 ? manualRev : autoFreight;
       const profitLoss = totalExp > 0 ? (revenue - totalExp) : 0;
       const isLoss = profitLoss < 0;
@@ -684,6 +724,16 @@ export default function MonthlyTruckMaintenance() {
           </div>
         </div>
 
+        {/* Calculation Formula Strip */}
+        <div className="px-5 py-2.5 bg-slate-50/90 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-slate-600">
+          <div>
+            <span className="font-bold text-rose-700">Total Exp. (₹)</span> = Other Exp. + AMC EMI + Staff Salary + Driver Salary + Monthly EMI
+          </div>
+          <div>
+            <span className="font-bold text-emerald-700">Net Profit / Loss (₹)</span> = Gross Revenue (₹) − Total Exp. (₹)
+          </div>
+        </div>
+
         {/* Table */}
         <div className="overflow-x-auto custom-sidebar-scroll">
           <table className="w-full text-left border-collapse min-w-[1050px]">
@@ -696,7 +746,8 @@ export default function MonthlyTruckMaintenance() {
                 <th className="py-3.5 px-3 text-center whitespace-nowrap">Trips</th>
                 <th className="py-3.5 px-3 text-right whitespace-nowrap">Other Exp. (₹)</th>
                 <th className="py-3.5 px-3 text-right whitespace-nowrap">AMC EMI (₹)</th>
-                <th className="py-3.5 px-3 text-right whitespace-nowrap">Staff & Driver (₹)</th>
+                <th className="py-3.5 px-3 text-right whitespace-nowrap">Staff Salary (₹)</th>
+                <th className="py-3.5 px-3 text-right whitespace-nowrap">Driver Salary (₹)</th>
                 <th className="py-3.5 px-3 text-right whitespace-nowrap">Monthly EMI (₹)</th>
                 <th className="py-3.5 px-4 text-right bg-rose-50/70 text-rose-800 whitespace-nowrap">Total Exp. (₹)</th>
                 <th className="py-3.5 px-4 text-right bg-emerald-50/70 text-emerald-800 whitespace-nowrap">Gross Revenue (₹)</th>
@@ -776,9 +827,14 @@ export default function MonthlyTruckMaintenance() {
                         {row.amc ? `₹${row.amc.toLocaleString('en-IN')}` : <span className="text-slate-300">—</span>}
                       </td>
 
-                      {/* Staff & Driver */}
+                      {/* Staff Salary */}
                       <td className="py-3 px-3 text-right font-mono font-semibold text-slate-600 whitespace-nowrap">
-                        {staffAndDriver ? `₹${staffAndDriver.toLocaleString('en-IN')}` : <span className="text-slate-300">—</span>}
+                        {row.staff ? `₹${row.staff.toLocaleString('en-IN')}` : <span className="text-slate-300">—</span>}
+                      </td>
+
+                      {/* Driver Salary */}
+                      <td className="py-3 px-3 text-right font-mono font-semibold text-slate-600 whitespace-nowrap">
+                        {row.driver ? `₹${row.driver.toLocaleString('en-IN')}` : <span className="text-slate-300">—</span>}
                       </td>
 
                       {/* Monthly EMI */}
@@ -1271,67 +1327,62 @@ export default function MonthlyTruckMaintenance() {
               </button>
             </div>
 
-            {/* Statement Line Items */}
-            <div className="divide-y divide-slate-100 text-sm max-h-[70vh] overflow-y-auto">
-              
-              <div className="px-6 py-3.5 flex justify-between items-center hover:bg-slate-50/50">
-                <span className="text-slate-600 font-medium text-xs sm:text-sm">Trips / Dispatches</span>
-                <span className="font-mono font-bold text-blue-600">{viewDetailModal.data.tripsCount} Recorded</span>
+            {/* Statement Card Body */}
+            <div className="p-5 space-y-4 max-h-[72vh] overflow-y-auto bg-slate-50/60">
+              {/* Top 3 Highlight KPI Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="bg-white rounded-xl p-3.5 border border-blue-100 shadow-2xs">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Trips / Dispatches</span>
+                  <div className="text-lg font-black text-blue-600 mt-1">{viewDetailModal.data.tripsCount} <span className="text-xs font-semibold text-slate-500">Recorded</span></div>
+                </div>
+                <div className="bg-white rounded-xl p-3.5 border border-emerald-200/80 shadow-2xs">
+                  <span className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider block">Gross Revenue</span>
+                  <div className="text-lg font-black font-mono text-emerald-600 mt-1">₹{viewDetailModal.data.revenue.toLocaleString('en-IN')}</div>
+                </div>
+                <div className="bg-white rounded-xl p-3.5 border border-rose-200/80 shadow-2xs">
+                  <span className="text-[10px] font-bold text-rose-700 uppercase tracking-wider block">Total Expenses</span>
+                  <div className="text-lg font-black font-mono text-rose-600 mt-1">₹{viewDetailModal.data.totalExp.toLocaleString('en-IN')}</div>
+                </div>
               </div>
 
-              <div className="px-6 py-3.5 flex justify-between items-center hover:bg-slate-50/50">
-                <span className="text-slate-600 font-medium text-xs sm:text-sm">Other Expenses</span>
-                <span className="font-mono font-bold text-slate-900">₹{viewDetailModal.data.otherExp.toLocaleString('en-IN')}</span>
+              {/* Expense Breakdown Cards */}
+              <div>
+                <div className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider mb-2">Expense Breakdown</div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  <div className="bg-white rounded-xl p-3 border border-slate-200/80 shadow-2xs">
+                    <span className="text-[11px] font-semibold text-slate-500 block">Other Expenses</span>
+                    <span className="text-sm font-black font-mono text-slate-900 mt-1 block">₹{viewDetailModal.data.otherExp.toLocaleString('en-IN')}</span>
+                  </div>
+                  <div className="bg-white rounded-xl p-3 border border-slate-200/80 shadow-2xs">
+                    <span className="text-[11px] font-semibold text-slate-500 block">AMC EMI</span>
+                    <span className="text-sm font-black font-mono text-slate-900 mt-1 block">₹{viewDetailModal.data.amc.toLocaleString('en-IN')}</span>
+                  </div>
+                  <div className="bg-white rounded-xl p-3 border border-slate-200/80 shadow-2xs">
+                    <span className="text-[11px] font-semibold text-slate-500 block">Office Rent</span>
+                    <span className="text-sm font-black font-mono text-slate-900 mt-1 block">₹{viewDetailModal.data.rent.toLocaleString('en-IN')}</span>
+                  </div>
+                  <div className="bg-white rounded-xl p-3 border border-slate-200/80 shadow-2xs">
+                    <span className="text-[11px] font-semibold text-slate-500 block">Staff Salary</span>
+                    <span className="text-sm font-black font-mono text-slate-900 mt-1 block">₹{viewDetailModal.data.staff.toLocaleString('en-IN')}</span>
+                  </div>
+                  <div className="bg-white rounded-xl p-3 border border-slate-200/80 shadow-2xs">
+                    <span className="text-[11px] font-semibold text-slate-500 block">Driver Salary</span>
+                    <span className="text-sm font-black font-mono text-slate-900 mt-1 block">₹{viewDetailModal.data.driver.toLocaleString('en-IN')}</span>
+                  </div>
+                  <div className="bg-rose-50/70 rounded-xl p-3 border border-rose-200/80 shadow-2xs">
+                    <span className="text-[11px] font-bold text-rose-700 block">Monthly Fleet EMI</span>
+                    <span className="text-sm font-black font-mono text-rose-600 mt-1 block">₹{viewDetailModal.data.emi.toLocaleString('en-IN')}</span>
+                  </div>
+                </div>
               </div>
 
-              <div className="px-6 py-3.5 flex justify-between items-center hover:bg-slate-50/50">
-                <span className="text-slate-600 font-medium text-xs sm:text-sm">AMC EMI</span>
-                <span className="font-mono font-bold text-slate-900">₹{viewDetailModal.data.amc.toLocaleString('en-IN')}</span>
-              </div>
-
-              <div className="px-6 py-3.5 flex justify-between items-center hover:bg-slate-50/50">
-                <span className="text-slate-600 font-medium text-xs sm:text-sm">Office Rent</span>
-                <span className="font-mono font-bold text-slate-900">₹{viewDetailModal.data.rent.toLocaleString('en-IN')}</span>
-              </div>
-
-              <div className="px-6 py-3.5 flex justify-between items-center hover:bg-slate-50/50">
-                <span className="text-slate-600 font-medium text-xs sm:text-sm">Staff Salary</span>
-                <span className="font-mono font-bold text-slate-900">₹{viewDetailModal.data.staff.toLocaleString('en-IN')}</span>
-              </div>
-
-              <div className="px-6 py-3.5 flex justify-between items-center hover:bg-slate-50/50">
-                <span className="text-slate-600 font-medium text-xs sm:text-sm">Driver Salary</span>
-                <span className="font-mono font-bold text-slate-900">₹{viewDetailModal.data.driver.toLocaleString('en-IN')}</span>
-              </div>
-
-              <div className="px-6 py-3.5 flex justify-between items-center hover:bg-slate-50/50 bg-red-50/20">
-                <span className="text-red-700 font-semibold text-xs sm:text-sm">Monthly Fleet EMI</span>
-                <span className="font-mono font-bold text-red-600">₹{viewDetailModal.data.emi.toLocaleString('en-IN')}</span>
-              </div>
-
-              {/* Total Expenses */}
-              <div className="px-6 py-4 flex justify-between items-center bg-slate-50 border-t-2 border-slate-200">
-                <span className="text-slate-900 font-black text-xs uppercase tracking-wide">Total Expenses</span>
-                <span className="font-mono font-black text-base text-red-600">
-                  ₹{viewDetailModal.data.totalExp.toLocaleString('en-IN')}
-                </span>
-              </div>
-
-              {/* Gross Revenue */}
-              <div className="px-6 py-4 flex justify-between items-center bg-emerald-50/50 border-t border-emerald-100">
-                <span className="text-emerald-900 font-black text-xs uppercase tracking-wide">Gross Revenue</span>
-                <span className="font-mono font-black text-base text-emerald-600">
-                  ₹{viewDetailModal.data.revenue.toLocaleString('en-IN')}
-                </span>
-              </div>
-
-              {/* Net Profit / Loss */}
-              <div className={`p-6 border-t ${
+              {/* Net Profit / Loss Hero Card */}
+              <div className={`rounded-2xl p-4 sm:p-5 border shadow-xs ${
                 viewDetailModal.data.isLoss 
-                  ? 'bg-rose-50 border-red-200' 
-                  : 'bg-emerald-50 border-emerald-200'
+                  ? 'bg-gradient-to-r from-rose-50 to-red-50/70 border-red-200' 
+                  : 'bg-gradient-to-r from-emerald-50 to-teal-50/70 border-emerald-200'
               }`}>
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-3">
                   <div>
                     <span className={`text-xs font-black tracking-wider uppercase flex items-center gap-1.5 ${
                       viewDetailModal.data.isLoss ? 'text-red-700' : 'text-emerald-700'
@@ -1339,16 +1390,18 @@ export default function MonthlyTruckMaintenance() {
                       {viewDetailModal.data.isLoss ? <ArrowDownRight size={16} /> : <ArrowUpRight size={16} />}
                       {viewDetailModal.data.isLoss ? 'Net Fleet Loss' : 'Net Fleet Profit'}
                     </span>
+                    <p className="text-[11px] text-slate-500 font-medium mt-0.5">
+                      Gross Revenue (₹{viewDetailModal.data.revenue.toLocaleString('en-IN')}) − Total Expenses (₹{viewDetailModal.data.totalExp.toLocaleString('en-IN')})
+                    </p>
                   </div>
 
-                  <div className={`text-2xl font-black font-mono ${
+                  <div className={`text-2xl font-black font-mono shrink-0 ${
                     viewDetailModal.data.isLoss ? 'text-red-600' : 'text-emerald-600'
                   }`}>
                     {viewDetailModal.data.isLoss ? '-' : '+'}₹{Math.abs(viewDetailModal.data.profitLoss).toLocaleString('en-IN')}
                   </div>
                 </div>
               </div>
-
             </div>
 
             {/* Footer */}
