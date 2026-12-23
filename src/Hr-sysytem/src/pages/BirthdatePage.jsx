@@ -43,7 +43,7 @@ export default function BirthdatePage() {
     try {
       const { data, error } = await supabase
         .from('users')
-        .select('*');
+        .select('id, user_name, department, designation, role, date_of_birth');
 
       if (error) throw error;
       const sorted = (data || []).sort((a, b) =>
@@ -66,7 +66,7 @@ export default function BirthdatePage() {
   const getDisplayName = (emp) => emp?.user_name || emp?.name || '-';
 
   const filtered = useMemo(() => {
-    return employees.filter((emp) => {
+    const list = employees.filter((emp) => {
       const dob = getBirthDate(emp);
       if (filterMode === 'SET' && !dob) return false;
       if (filterMode === 'MISSING' && dob) return false;
@@ -80,6 +80,19 @@ export default function BirthdatePage() {
         );
       }
       return true;
+    });
+
+    return [...list].sort((a, b) => {
+      const dobA = getBirthDate(a);
+      const dobB = getBirthDate(b);
+      if (!dobA && !dobB) return getDisplayName(a).localeCompare(getDisplayName(b));
+      if (!dobA) return 1;
+      if (!dobB) return -1;
+      const dA = new Date(dobA);
+      const dB = new Date(dobB);
+      const mDiff = dA.getMonth() - dB.getMonth();
+      if (mDiff !== 0) return mDiff;
+      return dA.getDate() - dB.getDate();
     });
   }, [employees, search, filterMode]);
 

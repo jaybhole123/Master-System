@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { supabase } from "../utils/supabase";
 import { showToast } from "../utils/toast";
 import EditModal from "../components/EditModal";
-import { Trash2, Edit, Search, Filter, FileText, FileSpreadsheet, Plus } from "lucide-react";
+import { Trash2, Edit, Search, Filter, FileText, FileSpreadsheet, Plus, Eye, X } from "lucide-react";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
@@ -13,6 +13,7 @@ export default function SaudaScalePage() {
   const [sellData, setSellData] = useState([]);
   
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [viewItem, setViewItem] = useState(null);
   const [editingItem, setEditingItem] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -199,31 +200,37 @@ export default function SaudaScalePage() {
     label: `${b.buyer_name || 'Unknown'} - ${b.grade_mines || 'No Grade'} (${b.balance_qty} MT Left)`
   }));
 
+  const uniqueBuyOpts = (field) =>
+    [...new Set(buyData.map((b) => (b[field] || "").trim()).filter(Boolean))].sort();
+
   const buyModalColumns = [
-    { key: "from_party", label: "FROM", type: "text" },
+    { key: "from_party", label: "FROM", type: "select", options: uniqueBuyOpts("from_party") },
     { key: "order_date", label: "ORDER DT.", type: "date" },
-    { key: "grade_mines", label: "GRADE/MINES", type: "text" },
-    { key: "buyer_name", label: "BUYER NAME", type: "text" },
+    { key: "grade_mines", label: "GRADE/MINES", type: "select", options: uniqueBuyOpts("grade_mines") },
+    { key: "buyer_name", label: "BUYER NAME", type: "select", options: uniqueBuyOpts("buyer_name") },
     { key: "buy_order_qty", label: "BUY ORDER QTY.", type: "number" },
     { key: "buy_basic_rate", label: "BUY BASIC RATE", type: "number" },
-    { key: "lifter_transport", label: "LIFTER/TRANSPORT", type: "text" },
-    { key: "freight", label: "FREIGHT", type: "text" },
+    { key: "lifter_transport", label: "LIFTER/TRANSPORT", type: "select", options: uniqueBuyOpts("lifter_transport") },
+    { key: "freight", label: "FREIGHT", type: "select", options: uniqueBuyOpts("freight") },
     { key: "freight_rate", label: "FREIGHT RATE", type: "number" },
     { key: "do_no", label: "D.O.NO.", type: "text" },
     { key: "due_date", label: "DUE DATE", type: "date" },
     { key: "remark", label: "REMARK", type: "text" },
   ];
 
+  const uniqueSellOpts = (field) =>
+    [...new Set(sellData.map((s) => (s[field] || "").trim()).filter(Boolean))].sort();
+
   const sellModalColumns = [
-    { key: "from_party", label: "FROM", type: "text" },
+    { key: "from_party", label: "FROM", type: "select", options: uniqueSellOpts("from_party") },
     { key: "order_date", label: "ORDER DT.", type: "date" },
-    { key: "grade_mines", label: "GRADE/MINES", type: "text" },
-    { key: "seller_name", label: "SELLER NAME", type: "text" },
+    { key: "grade_mines", label: "GRADE/MINES", type: "select", options: uniqueSellOpts("grade_mines") },
+    { key: "seller_name", label: "SELLER NAME", type: "select", options: uniqueSellOpts("seller_name") },
     { key: "sell_order_qty", label: "SELL ORDER QTY.", type: "number" },
     { key: "sell_basic_rate", label: "SELL BASIC RATE", type: "number" },
     { key: "buy_id", label: "DISPATCH", type: "dropdown", options: buyOptions },
-    { key: "lifter_transport", label: "LIFTER/TRANSPORT", type: "text" },
-    { key: "freight", label: "FREIGHT", type: "text" },
+    { key: "lifter_transport", label: "LIFTER/TRANSPORT", type: "select", options: uniqueSellOpts("lifter_transport") },
+    { key: "freight", label: "FREIGHT", type: "select", options: uniqueSellOpts("freight") },
     { key: "freight_rate", label: "FREIGHT RATE", type: "number" },
     { key: "do_no", label: "D.O.NO.", type: "text" },
     { key: "due_date", label: "DUE DATE", type: "date" },
@@ -379,6 +386,7 @@ export default function SaudaScalePage() {
               <thead>
                 <tr>
                   <th>S.NO.</th>
+                  <th>VIEW</th>
                   <th>FROM</th>
                   <th>ORDER DT.</th>
                   <th>GRADE/MINES</th>
@@ -405,6 +413,16 @@ export default function SaudaScalePage() {
                   filteredBuyData.map((row, i) => (
                     <tr key={row.id}>
                       <td data-label="S.NO.">{i + 1}</td>
+                      <td data-label="VIEW">
+                        <button
+                          type="button"
+                          onClick={() => setViewItem({ type: "BUY", row })}
+                          className="w-8 h-8 rounded-full bg-red-50 text-[#e7000b] hover:bg-red-100 border border-red-200 inline-flex items-center justify-center transition-colors cursor-pointer"
+                          title="View Details"
+                        >
+                          <Eye size={15} />
+                        </button>
+                      </td>
                       <td data-label="FROM">{row.from_party || "-"}</td>
                       <td data-label="ORDER DT.">{row.order_date || "-"}</td>
                       <td data-label="GRADE/MINES">{row.grade_mines || "-"}</td>
@@ -443,6 +461,7 @@ export default function SaudaScalePage() {
               <thead>
                 <tr>
                   <th>S.NO.</th>
+                  <th>VIEW</th>
                   <th>FROM</th>
                   <th>ORDER DT.</th>
                   <th>GRADE/MINES</th>
@@ -465,6 +484,16 @@ export default function SaudaScalePage() {
                   filteredSellData.map((row, i) => (
                     <tr key={row.id}>
                       <td data-label="S.NO.">{i + 1}</td>
+                      <td data-label="VIEW">
+                        <button
+                          type="button"
+                          onClick={() => setViewItem({ type: "SELL", row })}
+                          className="w-8 h-8 rounded-full bg-red-50 text-[#e7000b] hover:bg-red-100 border border-red-200 inline-flex items-center justify-center transition-colors cursor-pointer"
+                          title="View Details"
+                        >
+                          <Eye size={15} />
+                        </button>
+                      </td>
                       <td data-label="FROM">{row.from_party || "-"}</td>
                       <td data-label="ORDER DT.">{row.order_date || "-"}</td>
                       <td data-label="GRADE/MINES">{row.grade_mines || "-"}</td>
@@ -504,6 +533,104 @@ export default function SaudaScalePage() {
         tableName={activeTab === "BUY" ? "buy_sauda" : "sell_sauda"}
         showPdfUpload={false}
       />
+
+      {viewItem && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setViewItem(null)}
+        >
+          <div
+            className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl border border-slate-200 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="bg-gradient-to-r from-[#8f0009] to-[#e7000b] px-6 py-4 flex items-center justify-between text-white">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-widest text-red-100 block">
+                  {viewItem.type === "BUY" ? "Buy Sauda Details" : "Sell Sauda Details"}
+                </span>
+                <h3 className="text-lg font-black mt-0.5">
+                  {viewItem.type === "BUY"
+                    ? viewItem.row.buyer_name || "Buy Sauda"
+                    : viewItem.row.seller_name || "Sell Sauda"}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewItem(null)}
+                className="w-8 h-8 rounded-lg bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* KPI Strip */}
+            <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto bg-slate-50/60">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="bg-white rounded-xl p-3.5 border border-blue-100 shadow-2xs">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase block">
+                    {viewItem.type === "BUY" ? "Buy Order Qty" : "Sell Order Qty"}
+                  </span>
+                  <div className="text-lg font-black text-blue-600 mt-1">
+                    {viewItem.type === "BUY"
+                      ? `${viewItem.row.buy_order_qty || 0} MT`
+                      : `${viewItem.row.sell_order_qty || 0} MT`}
+                  </div>
+                </div>
+                <div className="bg-white rounded-xl p-3.5 border border-emerald-100 shadow-2xs">
+                  <span className="text-[10px] font-bold text-emerald-700 uppercase block">Basic Rate</span>
+                  <div className="text-lg font-black text-emerald-600 mt-1">
+                    ₹{viewItem.type === "BUY"
+                      ? viewItem.row.buy_basic_rate || 0
+                      : viewItem.row.sell_basic_rate || 0}
+                  </div>
+                </div>
+                <div className="bg-white rounded-xl p-3.5 border border-amber-100 shadow-2xs">
+                  <span className="text-[10px] font-bold text-amber-700 uppercase block">
+                    {viewItem.type === "BUY" ? "Balance Qty" : "Freight Rate"}
+                  </span>
+                  <div className="text-lg font-black text-amber-600 mt-1">
+                    {viewItem.type === "BUY"
+                      ? `${viewItem.row.balance_qty ?? 0} MT`
+                      : `₹${viewItem.row.freight_rate || 0}`}
+                  </div>
+                </div>
+              </div>
+
+              {/* Detail Grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {[
+                  { label: "From", val: viewItem.row.from_party },
+                  { label: "Order Date", val: viewItem.row.order_date },
+                  { label: "Grade / Mines", val: viewItem.row.grade_mines },
+                  { label: "Lifter / Transport", val: viewItem.row.lifter_transport },
+                  { label: "Freight", val: viewItem.row.freight },
+                  { label: "Freight Rate", val: viewItem.row.freight_rate },
+                  { label: "D.O. No.", val: viewItem.row.do_no },
+                  { label: "Due Date", val: viewItem.row.due_date },
+                  { label: "Remark", val: viewItem.row.remark },
+                ].map((item) => (
+                  <div key={item.label} className="bg-white rounded-xl p-3 border border-slate-200/80 shadow-2xs">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase block">{item.label}</span>
+                    <span className="text-xs font-bold text-slate-800 mt-1 block break-words">{item.val || "-"}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-5 py-3 bg-white border-t border-slate-100 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setViewItem(null)}
+                className="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
