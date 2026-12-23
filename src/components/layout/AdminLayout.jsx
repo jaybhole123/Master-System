@@ -1798,7 +1798,7 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode, showLa
     },
     {
       href: "/coal-system/sauda-scale",
-      label: "Sauda Sale",
+      label: "Sauda",
       icon: FileText,
       active: location.pathname === "/coal-system/sauda-scale",
       showFor: ["admin", "user", "HOD"],

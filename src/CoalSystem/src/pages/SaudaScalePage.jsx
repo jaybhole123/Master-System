@@ -365,7 +365,7 @@ export default function SaudaScalePage() {
       {/* Header and Tabs */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "24px", flexWrap: "wrap", gap: "16px" }}>
         <div>
-          <h2 style={{ margin: 0, color: "var(--ember)", fontFamily: "var(--font-display)", fontSize: "28px" }}>SAUDA SALE</h2>
+          <h2 style={{ margin: 0, color: "var(--ember)", fontFamily: "var(--font-display)", fontSize: "28px" }}>SAUDA</h2>
           <p style={{ margin: "4px 0 0 0", color: "var(--muted)", fontSize: "14px" }}>Manage Buy and Sell Sauda separately.</p>
         </div>
 
