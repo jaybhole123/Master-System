@@ -397,7 +397,7 @@ const MODULES = [
   {
     id: 'Coal System',
     name: 'Coal System',
-    pages: ['System Flow', 'Dashboard', 'Auction', 'Payment Advice', 'SECL Payment Advice', 'Sales Order', 'SECL Intimation', 'Invoice', 'Work Order', 'Dispatch', 'Transport Payment', 'Refund / Lapse', 'Sauda Sale']
+    pages: ['System Flow', 'Dashboard', 'Auction', 'Payment Advice', 'SECL Payment Advice', 'Sales Order', 'SECL Intimation', 'Invoice', 'Work Order', 'Dispatch', 'Transport Payment', 'Refund / Lapse', 'Sauda']
   },
   {
     id: 'Transport Reporting',
