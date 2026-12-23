@@ -46,6 +46,7 @@ import HrBankTransfer from "./Hr-sysytem/src/pages/BankTransfer"
 import HrCreateIndent from "./Hr-sysytem/src/pages/Create-Indent"
 import HrInventory from "./Hr-sysytem/src/pages/Inventory"
 import HrOfferLetter from "./Hr-sysytem/src/pages/OfferLetter"
+import HrBirthdate from "./Hr-sysytem/src/pages/BirthdatePage"
 import CoalOfferLetter from "./Hr-sysytem/src/pages/CoalOfferLetter"
 import HrEmployeeJoin from "./Hr-sysytem/src/pages/EmployeeJoin"
 import HrWorkOrder from "./Hr-sysytem/src/pages/WorkOrder"
@@ -698,6 +699,7 @@ function App() {
                     <Route path="/hr/inventory" element={<HrWrapper><HrInventory /></HrWrapper>} />
                     <Route path="/hr/employee-join" element={<HrWrapper><HrEmployeeJoin /></HrWrapper>} />
                     <Route path="/hr/offer-letter" element={<HrWrapper><HrOfferLetter /></HrWrapper>} />
+                    <Route path="/hr/birthdates" element={<HrWrapper><HrBirthdate /></HrWrapper>} />
 
                     {/* --- Letter System Routes --- */}
                     <Route path="/letter/offer-letter" element={<HrWrapper><CoalOfferLetter /></HrWrapper>} />

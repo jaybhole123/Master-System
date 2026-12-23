@@ -372,7 +372,7 @@ const MODULES = [
   {
     id: 'HR System',
     name: 'HR System',
-    pages: ['System Flow', 'HR Dashboard', 'Employee Master', 'Salary Structure', 'Attendance', 'Leave Tracker', 'Payroll Process', 'Net Salary', 'Payslip', 'Create Indent', 'Inventory']
+    pages: ['System Flow', 'HR Dashboard', 'Employee Master', 'Salary Structure', 'Attendance', 'Leave Tracker', 'Payroll Process', 'Net Salary', 'Payslip', 'Create Indent', 'Inventory', 'Birthdates']
   },
   {
     id: 'Letter',

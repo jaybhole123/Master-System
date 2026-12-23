@@ -1496,6 +1496,14 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode, showLa
       showFor: ["admin", "user", "HOD"],
       module: "HR System",
     },
+    {
+      href: "/hr/birthdates",
+      label: "Birthdates",
+      icon: CalendarIcon,
+      active: location.pathname === "/hr/birthdates",
+      showFor: ["admin", "user", "HOD"],
+      module: "HR System",
+    },
     // --- Letter Module Routes ---
     {
       href: "/letter/offer-letter",
