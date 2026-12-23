@@ -12,9 +12,21 @@ export default function SaudaScalePage() {
   const [buyData, setBuyData] = useState([]);
   const [sellData, setSellData] = useState([]);
   
+  const BUY_EXPORT_COLS = [
+    "S.NO.", "FROM", "ORDER DT.", "GRADE/MINES", "BUYER NAME", "BUY ORDER QTY.",
+    "BUY BASIC RATE", "SELLER NAME", "SELL QTY.", "SELL BASIC RATE",
+    "BALANCE QTY.", "LIFTER/TRANSPORT", "FREIGHT", "F. RATE", "D.O.NO.", "DUE DATE", "REMARK"
+  ];
+  const SELL_EXPORT_COLS = [
+    "S.NO.", "FROM", "ORDER DT.", "GRADE/MINES", "SELLER NAME", "SELL QTY.",
+    "BASIC RATE", "DISPATCH", "LIFTER/TRANSPORT", "FREIGHT", "F. RATE", "D.O.NO.", "DUE DATE", "REMARK"
+  ];
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [viewItem, setViewItem] = useState(null);
   const [exportModal, setExportModal] = useState(null); // 'EXCEL' | 'PDF' | null
+  const [selectedBuyCols, setSelectedBuyCols] = useState(BUY_EXPORT_COLS);
+  const [selectedSellCols, setSelectedSellCols] = useState(SELL_EXPORT_COLS);
   const [editingItem, setEditingItem] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -242,8 +254,14 @@ export default function SaudaScalePage() {
   const uniqueBuyers = [...new Set(buyData.map(d => d.buyer_name).filter(Boolean))];
   const uniqueSellers = [...new Set(sellData.map(d => d.seller_name).filter(Boolean))];
 
+  const filterRowCols = (row, cols) => {
+    const out = {};
+    cols.forEach((c) => { out[c] = row[c]; });
+    return out;
+  };
+
   const getBuyExportRows = () =>
-    filteredBuyData.map((r, i) => ({
+    filteredBuyData.map((r, i) => filterRowCols({
       "S.NO.": i + 1,
       "FROM": r.from_party || "-",
       "ORDER DT.": r.order_date || "-",
@@ -261,10 +279,10 @@ export default function SaudaScalePage() {
       "D.O.NO.": r.do_no || "-",
       "DUE DATE": r.due_date || "-",
       "REMARK": r.remark || "-",
-    }));
+    }, selectedBuyCols.length ? selectedBuyCols : BUY_EXPORT_COLS));
 
   const getSellExportRows = () =>
-    filteredSellData.map((r, i) => ({
+    filteredSellData.map((r, i) => filterRowCols({
       "S.NO.": i + 1,
       "FROM": r.from_party || "-",
       "ORDER DT.": r.order_date || "-",
@@ -279,7 +297,7 @@ export default function SaudaScalePage() {
       "D.O.NO.": r.do_no || "-",
       "DUE DATE": r.due_date || "-",
       "REMARK": r.remark || "-",
-    }));
+    }, selectedSellCols.length ? selectedSellCols : SELL_EXPORT_COLS));
 
   const executeExport = (format, scope) => {
     setExportModal(null);
@@ -383,7 +401,10 @@ export default function SaudaScalePage() {
         <div style={{ padding: "20px", background: "var(--panel)", border: "1px solid var(--line)", borderRadius: "12px" }}>
           <span style={{ fontSize: "12px", fontWeight: "600", color: "var(--muted)", textTransform: "uppercase" }}>Total Balance</span>
           <div style={{ fontSize: "24px", fontWeight: "700", color: "var(--ember-bright)" }}>
-            {filteredBuyData.reduce((sum, r) => sum + (r.balance_qty || 0), 0).toLocaleString()} MT
+            {(
+              filteredBuyData.reduce((sum, r) => sum + (Number(r.buy_order_qty) || 0), 0) -
+              filteredSellData.reduce((sum, r) => sum + (Number(r.sell_order_qty) || 0), 0)
+            ).toLocaleString()} MT
           </div>
         </div>
       </div>
@@ -659,7 +680,7 @@ export default function SaudaScalePage() {
           onClick={() => setExportModal(null)}
         >
           <div
-            className="bg-white rounded-2xl w-full max-w-sm shadow-2xl border border-slate-200 overflow-hidden"
+            className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl border border-slate-200 overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="bg-gradient-to-r from-[#8f0009] to-[#e7000b] px-5 py-3.5 flex items-center justify-between text-white">
@@ -672,31 +693,85 @@ export default function SaudaScalePage() {
                 <X size={14} />
               </button>
             </div>
-            <div className="p-5 space-y-2.5">
-              <p className="text-xs font-semibold text-slate-500 mb-3">
-                Select which part you want to export:
-              </p>
-              <button
-                type="button"
-                onClick={() => executeExport(exportModal, "BUY")}
-                className="w-full py-2.5 px-4 rounded-xl bg-red-50 hover:bg-red-100 text-[#e7000b] border border-red-200 text-xs font-bold cursor-pointer transition-colors"
-              >
-                Buy Sauda Only
-              </button>
-              <button
-                type="button"
-                onClick={() => executeExport(exportModal, "SELL")}
-                className="w-full py-2.5 px-4 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold cursor-pointer transition-colors"
-              >
-                Sell Sauda Only
-              </button>
-              <button
-                type="button"
-                onClick={() => executeExport(exportModal, "BOTH")}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#e7000b] hover:bg-[#c50009] text-white text-xs font-bold cursor-pointer transition-colors"
-              >
-                Both (Buy &amp; Sell Sauda)
-              </button>
+            <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
+              {/* Column Toggles */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                    Select Columns ({activeTab === "BUY" ? selectedBuyCols.length : selectedSellCols.length})
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        activeTab === "BUY"
+                          ? setSelectedBuyCols(BUY_EXPORT_COLS)
+                          : setSelectedSellCols(SELL_EXPORT_COLS)
+                      }
+                      className="text-[11px] font-bold text-blue-600 hover:underline cursor-pointer"
+                    >
+                      Select All
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        activeTab === "BUY"
+                          ? setSelectedBuyCols(["S.NO."])
+                          : setSelectedSellCols(["S.NO."])
+                      }
+                      className="text-[11px] font-bold text-slate-400 hover:underline cursor-pointer"
+                    >
+                      Reset
+                    </button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 bg-slate-50 p-3 rounded-xl border border-slate-200 max-h-44 overflow-y-auto">
+                  {(activeTab === "BUY" ? BUY_EXPORT_COLS : SELL_EXPORT_COLS).map((col) => {
+                    const checked =
+                      activeTab === "BUY"
+                        ? selectedBuyCols.includes(col)
+                        : selectedSellCols.includes(col);
+                    return (
+                      <label key={col} className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            if (activeTab === "BUY") {
+                              setSelectedBuyCols((prev) =>
+                                prev.includes(col) ? prev.filter((c) => c !== col) : [...prev, col]
+                              );
+                            } else {
+                              setSelectedSellCols((prev) =>
+                                prev.includes(col) ? prev.filter((c) => c !== col) : [...prev, col]
+                              );
+                            }
+                          }}
+                          className="rounded accent-[#e7000b] cursor-pointer"
+                        />
+                        <span className="truncate">{col}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setExportModal(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => executeExport(exportModal, activeTab)}
+                  className="px-5 py-2 rounded-xl bg-[#e7000b] hover:bg-[#c50009] text-white text-xs font-bold cursor-pointer transition-colors"
+                >
+                  Download {exportModal}
+                </button>
+              </div>
             </div>
           </div>
         </div>
