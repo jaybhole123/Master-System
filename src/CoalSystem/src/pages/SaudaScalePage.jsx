@@ -14,6 +14,7 @@ export default function SaudaScalePage() {
   
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [viewItem, setViewItem] = useState(null);
+  const [exportModal, setExportModal] = useState(null); // 'EXCEL' | 'PDF' | null
   const [editingItem, setEditingItem] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -241,6 +242,106 @@ export default function SaudaScalePage() {
   const uniqueBuyers = [...new Set(buyData.map(d => d.buyer_name).filter(Boolean))];
   const uniqueSellers = [...new Set(sellData.map(d => d.seller_name).filter(Boolean))];
 
+  const getBuyExportRows = () =>
+    filteredBuyData.map((r, i) => ({
+      "S.NO.": i + 1,
+      "FROM": r.from_party || "-",
+      "ORDER DT.": r.order_date || "-",
+      "GRADE/MINES": r.grade_mines || "-",
+      "BUYER NAME": r.buyer_name || "-",
+      "BUY ORDER QTY.": r.buy_order_qty || 0,
+      "BUY BASIC RATE": r.buy_basic_rate || 0,
+      "SELLER NAME": r.relatedSells?.length ? r.relatedSells.map((s) => s.seller_name || "-").join(", ") : "-",
+      "SELL QTY.": r.relatedSells?.length ? r.relatedSells.map((s) => s.sell_order_qty || 0).join(", ") : "-",
+      "SELL BASIC RATE": r.relatedSells?.length ? r.relatedSells.map((s) => s.sell_basic_rate || 0).join(", ") : "-",
+      "BALANCE QTY.": r.balance_qty ?? 0,
+      "LIFTER/TRANSPORT": r.lifter_transport || "-",
+      "FREIGHT": r.freight || "-",
+      "F. RATE": r.freight_rate || 0,
+      "D.O.NO.": r.do_no || "-",
+      "DUE DATE": r.due_date || "-",
+      "REMARK": r.remark || "-",
+    }));
+
+  const getSellExportRows = () =>
+    filteredSellData.map((r, i) => ({
+      "S.NO.": i + 1,
+      "FROM": r.from_party || "-",
+      "ORDER DT.": r.order_date || "-",
+      "GRADE/MINES": r.grade_mines || "-",
+      "SELLER NAME": r.seller_name || "-",
+      "SELL QTY.": r.sell_order_qty || 0,
+      "BASIC RATE": r.sell_basic_rate || 0,
+      "DISPATCH": r.buy_sauda ? `${r.buy_sauda.buyer_name} (${r.buy_sauda.grade_mines})` : "-",
+      "LIFTER/TRANSPORT": r.lifter_transport || "-",
+      "FREIGHT": r.freight || "-",
+      "F. RATE": r.freight_rate || 0,
+      "D.O.NO.": r.do_no || "-",
+      "DUE DATE": r.due_date || "-",
+      "REMARK": r.remark || "-",
+    }));
+
+  const executeExport = (format, scope) => {
+    setExportModal(null);
+    if (format === "EXCEL") {
+      const wb = XLSX.utils.book_new();
+      if (scope === "BUY" || scope === "BOTH") {
+        const wsBuy = XLSX.utils.json_to_sheet(getBuyExportRows());
+        XLSX.utils.book_append_sheet(wb, wsBuy, "Buy Sauda");
+      }
+      if (scope === "SELL" || scope === "BOTH") {
+        const wsSell = XLSX.utils.json_to_sheet(getSellExportRows());
+        XLSX.utils.book_append_sheet(wb, wsSell, "Sell Sauda");
+      }
+      const name = scope === "BOTH" ? "Buy_Sell_Sauda_Report.xlsx" : `${scope === "BUY" ? "Buy" : "Sell"}_Sauda_Report.xlsx`;
+      XLSX.writeFile(wb, name);
+      return;
+    }
+
+    const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+    let startY = 18;
+
+    if (scope === "BUY" || scope === "BOTH") {
+      doc.setFontSize(13);
+      doc.setTextColor(180, 0, 15);
+      doc.text("BUY SAUDA REPORT", 10, 12);
+      const buyRows = getBuyExportRows();
+      const buyHead = [Object.keys(buyRows[0] || { "S.NO.": 1 })];
+      const buyBody = buyRows.map((r) => Object.values(r));
+      autoTable(doc, {
+        head: buyHead,
+        body: buyBody,
+        startY,
+        margin: { left: 8, right: 8 },
+        styles: { fontSize: 6.2, cellPadding: 1.5, overflow: "linebreak" },
+        headStyles: { fillColor: [200, 16, 46], textColor: 255, fontStyle: "bold" },
+      });
+    }
+
+    if (scope === "SELL" || scope === "BOTH") {
+      if (scope === "BOTH") {
+        doc.addPage();
+      }
+      doc.setFontSize(13);
+      doc.setTextColor(180, 0, 15);
+      doc.text("SELL SAUDA REPORT", 10, 12);
+      const sellRows = getSellExportRows();
+      const sellHead = [Object.keys(sellRows[0] || { "S.NO.": 1 })];
+      const sellBody = sellRows.map((r) => Object.values(r));
+      autoTable(doc, {
+        head: sellHead,
+        body: sellBody,
+        startY: 18,
+        margin: { left: 8, right: 8 },
+        styles: { fontSize: 6.5, cellPadding: 1.5, overflow: "linebreak" },
+        headStyles: { fillColor: [200, 16, 46], textColor: 255, fontStyle: "bold" },
+      });
+    }
+
+    const pdfName = scope === "BOTH" ? "Buy_Sell_Sauda_Report.pdf" : `${scope === "BUY" ? "Buy" : "Sell"}_Sauda_Report.pdf`;
+    doc.save(pdfName);
+  };
+
   return (
     <div style={{ maxWidth: "1400px", margin: "0 auto", padding: "0 10px" }}>
       {/* Header and Tabs */}
@@ -345,7 +446,8 @@ export default function SaudaScalePage() {
         </div>
       </div>
 
-      <div style={{ display: "flex", gap: "12px", background: "var(--panel)", padding: "4px", borderRadius: "10px", border: "1px solid var(--line)", width: "fit-content", marginBottom: "16px" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "12px", marginBottom: "16px" }}>
+      <div style={{ display: "flex", gap: "12px", background: "var(--panel)", padding: "4px", borderRadius: "10px", border: "1px solid var(--line)", width: "fit-content" }}>
         <button
           onClick={() => setActiveTab("BUY")}
           style={{
@@ -376,6 +478,23 @@ export default function SaudaScalePage() {
         >
           Sell Sauda
         </button>
+      </div>
+      <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+        <button
+          type="button"
+          onClick={() => setExportModal("EXCEL")}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold cursor-pointer transition-colors"
+        >
+          <FileSpreadsheet size={15} /> Excel
+        </button>
+        <button
+          type="button"
+          onClick={() => setExportModal("PDF")}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-red-50 hover:bg-red-100 text-[#e7000b] border border-red-200 text-xs font-bold cursor-pointer transition-colors"
+        >
+          <FileText size={15} /> PDF
+        </button>
+      </div>
       </div>
 
       {/* Table Section */}
@@ -533,6 +652,55 @@ export default function SaudaScalePage() {
         tableName={activeTab === "BUY" ? "buy_sauda" : "sell_sauda"}
         showPdfUpload={false}
       />
+
+      {exportModal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setExportModal(null)}
+        >
+          <div
+            className="bg-white rounded-2xl w-full max-w-sm shadow-2xl border border-slate-200 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-gradient-to-r from-[#8f0009] to-[#e7000b] px-5 py-3.5 flex items-center justify-between text-white">
+              <h3 className="text-sm font-black">Download {exportModal} Report</h3>
+              <button
+                type="button"
+                onClick={() => setExportModal(null)}
+                className="w-7 h-7 rounded-lg bg-white/20 hover:bg-white/30 flex items-center justify-center cursor-pointer"
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <div className="p-5 space-y-2.5">
+              <p className="text-xs font-semibold text-slate-500 mb-3">
+                Select which part you want to export:
+              </p>
+              <button
+                type="button"
+                onClick={() => executeExport(exportModal, "BUY")}
+                className="w-full py-2.5 px-4 rounded-xl bg-red-50 hover:bg-red-100 text-[#e7000b] border border-red-200 text-xs font-bold cursor-pointer transition-colors"
+              >
+                Buy Sauda Only
+              </button>
+              <button
+                type="button"
+                onClick={() => executeExport(exportModal, "SELL")}
+                className="w-full py-2.5 px-4 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold cursor-pointer transition-colors"
+              >
+                Sell Sauda Only
+              </button>
+              <button
+                type="button"
+                onClick={() => executeExport(exportModal, "BOTH")}
+                className="w-full py-2.5 px-4 rounded-xl bg-[#e7000b] hover:bg-[#c50009] text-white text-xs font-bold cursor-pointer transition-colors"
+              >
+                Both (Buy &amp; Sell Sauda)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {viewItem && (
         <div
