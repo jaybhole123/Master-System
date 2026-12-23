@@ -111,7 +111,7 @@ const DropdownField = ({ value, onChange, isDate, type, options, disabled, isAdd
   );
 };
 
-export default function EditModal({ isOpen, onClose, onSave, onFieldChange, title = "Edit Record", columns, initialData, showPdfUpload = true, tableName, customContent, maxWidth }) {
+export default function EditModal({ isOpen, onClose, onSave, onFieldChange, title = "Edit Record", columns, initialData, showPdfUpload = true, tableName, customContent, maxWidth, headerTabs = null, activeHeaderTab = null, onHeaderTabChange = null }) {
   const [formData, setFormData] = useState({});
   const [optionsMap, setOptionsMap] = useState({});
 
@@ -211,6 +211,35 @@ export default function EditModal({ isOpen, onClose, onSave, onFieldChange, titl
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
           </button>
         </div>
+
+        {!isEditMode && Array.isArray(headerTabs) && headerTabs.length > 0 && (
+          <div style={{ display: "flex", gap: "8px", padding: "12px 24px 0", borderBottom: "1px solid #f1f5f9", background: "#fff" }}>
+            {headerTabs.map((tab) => {
+              const isActive = activeHeaderTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => onHeaderTabChange && onHeaderTabChange(tab.key)}
+                  style={{
+                    padding: "8px 18px",
+                    borderRadius: "8px 8px 0 0",
+                    border: "none",
+                    borderBottom: isActive ? "2px solid #e7000b" : "2px solid transparent",
+                    background: isActive ? "#fef2f2" : "transparent",
+                    color: isActive ? "#e7000b" : "#64748b",
+                    fontWeight: 700,
+                    fontSize: "13px",
+                    cursor: "pointer",
+                    transition: "all 0.15s",
+                  }}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
         
         {/* Modal Body */}
         <div className="coal-modal-body custom-scroll">

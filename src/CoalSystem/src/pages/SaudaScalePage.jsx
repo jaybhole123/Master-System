@@ -12,21 +12,17 @@ export default function SaudaScalePage() {
   const [buyData, setBuyData] = useState([]);
   const [sellData, setSellData] = useState([]);
   
-  const BUY_EXPORT_COLS = [
-    "S.NO.", "FROM", "ORDER DT.", "GRADE/MINES", "BUYER NAME", "BUY ORDER QTY.",
-    "BUY BASIC RATE", "SELLER NAME", "SELL QTY.", "SELL BASIC RATE",
-    "BALANCE QTY.", "LIFTER/TRANSPORT", "FREIGHT", "F. RATE", "D.O.NO.", "DUE DATE", "REMARK"
-  ];
-  const SELL_EXPORT_COLS = [
-    "S.NO.", "FROM", "ORDER DT.", "GRADE/MINES", "SELLER NAME", "SELL QTY.",
-    "BASIC RATE", "DISPATCH", "LIFTER/TRANSPORT", "FREIGHT", "F. RATE", "D.O.NO.", "DUE DATE", "REMARK"
+  const UNIFIED_EXPORT_COLS = [
+    "S.NO.", "TYPE", "FROM", "ORDER DT.", "GRADE/MINES", "BUYER / SELLER NAME",
+    "ORDER QTY.", "BASIC RATE", "BALANCE / LINKED", "LIFTER", "FREIGHT",
+    "F. RATE", "D.O.NO.", "DUE DATE", "REMARK"
   ];
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [viewItem, setViewItem] = useState(null);
   const [exportModal, setExportModal] = useState(null); // 'EXCEL' | 'PDF' | null
-  const [selectedBuyCols, setSelectedBuyCols] = useState(BUY_EXPORT_COLS);
-  const [selectedSellCols, setSelectedSellCols] = useState(SELL_EXPORT_COLS);
+  const [exportScope, setExportScope] = useState("BOTH"); // 'BUY' | 'SELL' | 'BOTH'
+  const [selectedExportCols, setSelectedExportCols] = useState(UNIFIED_EXPORT_COLS);
   const [editingItem, setEditingItem] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -260,104 +256,63 @@ export default function SaudaScalePage() {
     return out;
   };
 
-  const getBuyExportRows = () =>
-    filteredBuyData.map((r, i) => filterRowCols({
-      "S.NO.": i + 1,
-      "FROM": r.from_party || "-",
-      "ORDER DT.": r.order_date || "-",
-      "GRADE/MINES": r.grade_mines || "-",
-      "BUYER NAME": r.buyer_name || "-",
-      "BUY ORDER QTY.": r.buy_order_qty || 0,
-      "BUY BASIC RATE": r.buy_basic_rate || 0,
-      "SELLER NAME": r.relatedSells?.length ? r.relatedSells.map((s) => s.seller_name || "-").join(", ") : "-",
-      "SELL QTY.": r.relatedSells?.length ? r.relatedSells.map((s) => s.sell_order_qty || 0).join(", ") : "-",
-      "SELL BASIC RATE": r.relatedSells?.length ? r.relatedSells.map((s) => s.sell_basic_rate || 0).join(", ") : "-",
-      "BALANCE QTY.": r.balance_qty ?? 0,
-      "LIFTER/TRANSPORT": r.lifter_transport || "-",
-      "FREIGHT": r.freight || "-",
-      "F. RATE": r.freight_rate || 0,
-      "D.O.NO.": r.do_no || "-",
-      "DUE DATE": r.due_date || "-",
-      "REMARK": r.remark || "-",
-    }, selectedBuyCols.length ? selectedBuyCols : BUY_EXPORT_COLS));
+  const getUnifiedExportRows = () => {
+    const combined = [
+      ...(exportScope === "BUY" || exportScope === "BOTH" ? filteredBuyData.map((r) => ({ ...r, _saudaType: "BUY" })) : []),
+      ...(exportScope === "SELL" || exportScope === "BOTH" ? filteredSellData.map((r) => ({ ...r, _saudaType: "SELL" })) : []),
+    ].sort((a, b) => new Date(b.order_date || 0) - new Date(a.order_date || 0));
 
-  const getSellExportRows = () =>
-    filteredSellData.map((r, i) => filterRowCols({
-      "S.NO.": i + 1,
-      "FROM": r.from_party || "-",
-      "ORDER DT.": r.order_date || "-",
-      "GRADE/MINES": r.grade_mines || "-",
-      "SELLER NAME": r.seller_name || "-",
-      "SELL QTY.": r.sell_order_qty || 0,
-      "BASIC RATE": r.sell_basic_rate || 0,
-      "DISPATCH": r.buy_sauda ? `${r.buy_sauda.buyer_name} (${r.buy_sauda.grade_mines})` : "-",
-      "LIFTER/TRANSPORT": r.lifter_transport || "-",
-      "FREIGHT": r.freight || "-",
-      "F. RATE": r.freight_rate || 0,
-      "D.O.NO.": r.do_no || "-",
-      "DUE DATE": r.due_date || "-",
-      "REMARK": r.remark || "-",
-    }, selectedSellCols.length ? selectedSellCols : SELL_EXPORT_COLS));
+    const cols = selectedExportCols.length ? selectedExportCols : UNIFIED_EXPORT_COLS;
+    return combined.map((r, i) => {
+      const isBuy = r._saudaType === "BUY";
+      return filterRowCols({
+        "S.NO.": i + 1,
+        "TYPE": r._saudaType,
+        "FROM": r.from_party || "-",
+        "ORDER DT.": r.order_date || "-",
+        "GRADE/MINES": r.grade_mines || "-",
+        "BUYER / SELLER NAME": isBuy ? (r.buyer_name || "-") : (r.seller_name || "-"),
+        "ORDER QTY.": isBuy ? (r.buy_order_qty || 0) : (r.sell_order_qty || 0),
+        "BASIC RATE": isBuy ? (r.buy_basic_rate || 0) : (r.sell_basic_rate || 0),
+        "BALANCE / LINKED": isBuy
+          ? (r.balance_qty ?? 0)
+          : (r.buy_sauda ? `${r.buy_sauda.buyer_name} (${r.buy_sauda.grade_mines})` : "-"),
+        "LIFTER": r.lifter_transport || "-",
+        "FREIGHT": r.freight || "-",
+        "F. RATE": r.freight_rate || 0,
+        "D.O.NO.": r.do_no || "-",
+        "DUE DATE": r.due_date || "-",
+        "REMARK": r.remark || "-",
+      }, cols);
+    });
+  };
 
-  const executeExport = (format, scope) => {
+  const executeExport = (format) => {
     setExportModal(null);
+    const rows = getUnifiedExportRows();
     if (format === "EXCEL") {
+      const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
-      if (scope === "BUY" || scope === "BOTH") {
-        const wsBuy = XLSX.utils.json_to_sheet(getBuyExportRows());
-        XLSX.utils.book_append_sheet(wb, wsBuy, "Buy Sauda");
-      }
-      if (scope === "SELL" || scope === "BOTH") {
-        const wsSell = XLSX.utils.json_to_sheet(getSellExportRows());
-        XLSX.utils.book_append_sheet(wb, wsSell, "Sell Sauda");
-      }
-      const name = scope === "BOTH" ? "Buy_Sell_Sauda_Report.xlsx" : `${scope === "BUY" ? "Buy" : "Sell"}_Sauda_Report.xlsx`;
-      XLSX.writeFile(wb, name);
+      XLSX.utils.book_append_sheet(wb, ws, "Sauda Report");
+      XLSX.writeFile(wb, "Sauda_Report.xlsx");
       return;
     }
 
     const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
-    let startY = 18;
-
-    if (scope === "BUY" || scope === "BOTH") {
-      doc.setFontSize(13);
-      doc.setTextColor(180, 0, 15);
-      doc.text("BUY SAUDA REPORT", 10, 12);
-      const buyRows = getBuyExportRows();
-      const buyHead = [Object.keys(buyRows[0] || { "S.NO.": 1 })];
-      const buyBody = buyRows.map((r) => Object.values(r));
-      autoTable(doc, {
-        head: buyHead,
-        body: buyBody,
-        startY,
-        margin: { left: 8, right: 8 },
-        styles: { fontSize: 6.2, cellPadding: 1.5, overflow: "linebreak" },
-        headStyles: { fillColor: [200, 16, 46], textColor: 255, fontStyle: "bold" },
-      });
-    }
-
-    if (scope === "SELL" || scope === "BOTH") {
-      if (scope === "BOTH") {
-        doc.addPage();
-      }
-      doc.setFontSize(13);
-      doc.setTextColor(180, 0, 15);
-      doc.text("SELL SAUDA REPORT", 10, 12);
-      const sellRows = getSellExportRows();
-      const sellHead = [Object.keys(sellRows[0] || { "S.NO.": 1 })];
-      const sellBody = sellRows.map((r) => Object.values(r));
-      autoTable(doc, {
-        head: sellHead,
-        body: sellBody,
-        startY: 18,
-        margin: { left: 8, right: 8 },
-        styles: { fontSize: 6.5, cellPadding: 1.5, overflow: "linebreak" },
-        headStyles: { fillColor: [200, 16, 46], textColor: 255, fontStyle: "bold" },
-      });
-    }
-
-    const pdfName = scope === "BOTH" ? "Buy_Sell_Sauda_Report.pdf" : `${scope === "BUY" ? "Buy" : "Sell"}_Sauda_Report.pdf`;
-    doc.save(pdfName);
+    doc.setFontSize(13);
+    doc.setTextColor(180, 0, 15);
+    doc.text("SAUDA REPORT (BUY & SELL)", 10, 12);
+    const head = [Object.keys(rows[0] || { "S.NO.": 1 })];
+    const body = rows.map((r) => Object.values(r));
+    autoTable(doc, {
+      head,
+      body,
+      startY: 18,
+      margin: { left: 8, right: 8 },
+      styles: { fontSize: 6.2, cellPadding: 1.5, overflow: "linebreak" },
+      headStyles: { fillColor: [200, 16, 46], textColor: 255, fontStyle: "bold" },
+    });
+    doc.save("Sauda_Report.pdf");
   };
 
   return (
@@ -468,198 +423,113 @@ export default function SaudaScalePage() {
       </div>
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "12px", marginBottom: "16px" }}>
-      <div style={{ display: "flex", gap: "12px", background: "var(--panel)", padding: "4px", borderRadius: "10px", border: "1px solid var(--line)", width: "fit-content" }}>
-        <button
-          onClick={() => setActiveTab("BUY")}
-          style={{
-            padding: "8px 24px",
-            borderRadius: "6px",
-            border: "none",
-            fontWeight: "600",
-            cursor: "pointer",
-            background: activeTab === "BUY" ? "var(--ember)" : "transparent",
-            color: activeTab === "BUY" ? "white" : "var(--muted)",
-            transition: "all 0.2s"
-          }}
-        >
-          Buy Sauda
-        </button>
-        <button
-          onClick={() => setActiveTab("SELL")}
-          style={{
-            padding: "8px 24px",
-            borderRadius: "6px",
-            border: "none",
-            fontWeight: "600",
-            cursor: "pointer",
-            background: activeTab === "SELL" ? "var(--ember)" : "transparent",
-            color: activeTab === "SELL" ? "white" : "var(--muted)",
-            transition: "all 0.2s"
-          }}
-        >
-          Sell Sauda
-        </button>
-      </div>
-      <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-        <button
-          type="button"
-          onClick={() => setExportModal("EXCEL")}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold cursor-pointer transition-colors"
-        >
-          <FileSpreadsheet size={15} /> Excel
-        </button>
-        <button
-          type="button"
-          onClick={() => setExportModal("PDF")}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-red-50 hover:bg-red-100 text-[#e7000b] border border-red-200 text-xs font-bold cursor-pointer transition-colors"
-        >
-          <FileText size={15} /> PDF
-        </button>
-      </div>
+        <div style={{ fontSize: "13px", fontWeight: "700", color: "var(--muted)" }}>
+          Showing All Records ({filteredBuyData.length} Buy · {filteredSellData.length} Sell)
+        </div>
+        <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+          <button
+            type="button"
+            onClick={() => setExportModal("EXCEL")}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold cursor-pointer transition-colors"
+          >
+            <FileSpreadsheet size={15} /> Excel
+          </button>
+          <button
+            type="button"
+            onClick={() => setExportModal("PDF")}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-red-50 hover:bg-red-100 text-[#e7000b] border border-red-200 text-xs font-bold cursor-pointer transition-colors"
+          >
+            <FileText size={15} /> PDF
+          </button>
+        </div>
       </div>
 
-      {/* Table Section */}
-      <div className="table-card">
-        <div className="table-scroll">
-          {activeTab === "BUY" ? (
-            <table className="stable">
-              <thead>
-                <tr>
-                  <th>S.NO.</th>
-                  <th>VIEW</th>
-                  <th>FROM</th>
-                  <th>ORDER DT.</th>
-                  <th>GRADE/MINES</th>
-                  <th>BUYER NAME</th>
-                  <th>BUY ORDER QTY.</th>
-                  <th>BUY BASIC RATE</th>
-                  <th style={{ backgroundColor: "#fef2f2" }}>SELLER NAME</th>
-                  <th style={{ backgroundColor: "#fef2f2" }}>SELL QTY.</th>
-                  <th style={{ backgroundColor: "#fef2f2" }}>SELL BASIC RATE</th>
-                  <th>BALANCE QTY.</th>
-                  <th>LIFTER/TRANS.</th>
-                  <th>FREIGHT</th>
-                  <th>F. RATE</th>
-                  <th>D.O.NO.</th>
-                  <th>DUE DATE</th>
-                  <th>REMARK</th>
-                  <th>ACTIONS</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredBuyData.length === 0 ? (
-                  <tr><td colSpan={15} style={{textAlign: "center"}}>No records found.</td></tr>
-                ) : (
-                  filteredBuyData.map((row, i) => (
-                    <tr key={row.id}>
-                      <td data-label="S.NO.">{i + 1}</td>
-                      <td data-label="VIEW">
-                        <button
-                          type="button"
-                          onClick={() => setViewItem({ type: "BUY", row })}
-                          className="w-8 h-8 rounded-full bg-red-50 text-[#e7000b] hover:bg-red-100 border border-red-200 inline-flex items-center justify-center transition-colors cursor-pointer"
-                          title="View Details"
-                        >
-                          <Eye size={15} />
-                        </button>
-                      </td>
-                      <td data-label="FROM">{row.from_party || "-"}</td>
-                      <td data-label="ORDER DT.">{row.order_date || "-"}</td>
-                      <td data-label="GRADE/MINES">{row.grade_mines || "-"}</td>
-                      <td data-label="BUYER NAME" style={{fontWeight:"bold"}}>{row.buyer_name || "-"}</td>
-                      <td data-label="BUY ORDER QTY.">{row.buy_order_qty || "-"}</td>
-                      <td data-label="BUY BASIC RATE">{row.buy_basic_rate || "-"}</td>
-                      <td data-label="SELLER NAME" style={{ backgroundColor: "#fef2f2" }}>
-                        {row.relatedSells && row.relatedSells.length > 0 ? row.relatedSells.map(s => <div key={s.id}>{s.seller_name || "-"}</div>) : "-"}
-                      </td>
-                      <td data-label="SELL QTY." style={{ backgroundColor: "#fef2f2" }}>
-                        {row.relatedSells && row.relatedSells.length > 0 ? row.relatedSells.map(s => <div key={s.id}>{s.sell_order_qty || "-"}</div>) : "-"}
-                      </td>
-                      <td data-label="SELL BASIC RATE" style={{ backgroundColor: "#fef2f2" }}>
-                        {row.relatedSells && row.relatedSells.length > 0 ? row.relatedSells.map(s => <div key={s.id}>{s.sell_basic_rate || "-"}</div>) : "-"}
-                      </td>
-                      <td data-label="BALANCE QTY." style={{fontWeight:"bold", color: row.balance_qty > 0 ? "#10b981" : "var(--muted)"}}>{row.balance_qty}</td>
-                      <td data-label="LIFTER">{row.lifter_transport || "-"}</td>
-                      <td data-label="FREIGHT">{row.freight || "-"}</td>
-                      <td data-label="F. RATE">{row.freight_rate || "-"}</td>
-                      <td data-label="D.O.NO.">{row.do_no || "-"}</td>
-                      <td data-label="DUE DATE">{row.due_date || "-"}</td>
-                      <td data-label="REMARK">{row.remark || "-"}</td>
-                      <td data-label="ACTIONS">
-                        <div style={{display:"flex", gap:"8px", justifyContent:"center"}}>
-                          <button onClick={() => { setEditingItem(row); setIsModalOpen(true); }} className="btn ghost" style={{padding:"4px", color:"var(--primary)"}}><Edit size={16}/></button>
-                          <button onClick={() => handleDelete(row.id, "BUY")} className="btn ghost" style={{padding:"4px", color:"var(--danger)"}}><Trash2 size={16}/></button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          ) : (
-            <table className="stable">
-              <thead>
-                <tr>
-                  <th>S.NO.</th>
-                  <th>VIEW</th>
-                  <th>FROM</th>
-                  <th>ORDER DT.</th>
-                  <th>GRADE/MINES</th>
-                  <th>SELLER NAME</th>
-                  <th>SELL QTY.</th>
-                  <th>BASIC RATE</th>
-                  <th>Dispatch</th>
-                  <th>LIFTER/TRANS.</th>
-                  <th>FREIGHT</th>
-                  <th>F. RATE</th>
-                  <th>D.O.NO.</th>
-                  <th>DUE DATE</th>
-                  <th>ACTIONS</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredSellData.length === 0 ? (
-                  <tr><td colSpan={14} style={{textAlign: "center"}}>No records found.</td></tr>
-                ) : (
-                  filteredSellData.map((row, i) => (
-                    <tr key={row.id}>
-                      <td data-label="S.NO.">{i + 1}</td>
-                      <td data-label="VIEW">
-                        <button
-                          type="button"
-                          onClick={() => setViewItem({ type: "SELL", row })}
-                          className="w-8 h-8 rounded-full bg-red-50 text-[#e7000b] hover:bg-red-100 border border-red-200 inline-flex items-center justify-center transition-colors cursor-pointer"
-                          title="View Details"
-                        >
-                          <Eye size={15} />
-                        </button>
-                      </td>
-                      <td data-label="FROM">{row.from_party || "-"}</td>
-                      <td data-label="ORDER DT.">{row.order_date || "-"}</td>
-                      <td data-label="GRADE/MINES">{row.grade_mines || "-"}</td>
-                      <td data-label="SELLER NAME" style={{fontWeight:"bold", color:"var(--ember)"}}>{row.seller_name || "-"}</td>
-                      <td data-label="SELL QTY.">{row.sell_order_qty || "-"}</td>
-                      <td data-label="BASIC RATE">{row.sell_basic_rate || "-"}</td>
-                      <td data-label="BUYER" style={{fontSize:"12px", color:"var(--muted)", fontWeight: "500"}}>
-                        {row.buy_sauda ? `${row.buy_sauda.buyer_name} (${row.buy_sauda.grade_mines})` : "-"}
-                      </td>
-                      <td data-label="LIFTER">{row.lifter_transport || "-"}</td>
-                      <td data-label="FREIGHT">{row.freight || "-"}</td>
-                      <td data-label="F. RATE">{row.freight_rate || "-"}</td>
-                      <td data-label="D.O.NO.">{row.do_no || "-"}</td>
-                      <td data-label="DUE DATE">{row.due_date || "-"}</td>
-                      <td data-label="ACTIONS">
-                        <div style={{display:"flex", gap:"8px", justifyContent:"center"}}>
-                          <button onClick={() => { setEditingItem(row); setIsModalOpen(true); }} className="btn ghost" style={{padding:"4px", color:"var(--primary)"}}><Edit size={16}/></button>
-                          <button onClick={() => handleDelete(row.id, "SELL")} className="btn ghost" style={{padding:"4px", color:"var(--danger)"}}><Trash2 size={16}/></button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          )}
+      <div className="panel" style={{ padding: "0", overflow: "hidden" }}>
+        <div className="tableWrap" style={{ overflowX: "auto", width: "100%" }}>
+          {(() => {
+            const combinedRows = [
+              ...filteredBuyData.map((r) => ({ ...r, _saudaType: "BUY" })),
+              ...filteredSellData.map((r) => ({ ...r, _saudaType: "SELL" })),
+            ].sort((a, b) => new Date(b.order_date || 0) - new Date(a.order_date || 0));
+
+            return (
+              <table className="stable">
+                <thead>
+                  <tr>
+                    <th>S.NO.</th>
+                    <th>VIEW</th>
+                    <th>TYPE</th>
+                    <th>FROM</th>
+                    <th>ORDER DT.</th>
+                    <th>GRADE/MINES</th>
+                    <th>BUYER / SELLER NAME</th>
+                    <th>ORDER QTY.</th>
+                    <th>BASIC RATE</th>
+                    <th>BALANCE / LINKED</th>
+                    <th>LIFTER</th>
+                    <th>FREIGHT</th>
+                    <th>F. RATE</th>
+                    <th>D.O.NO.</th>
+                    <th>DUE DATE</th>
+                    <th>REMARK</th>
+                    <th>ACTIONS</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {combinedRows.length === 0 ? (
+                    <tr><td colSpan={17} style={{ textAlign: "center" }}>No records found.</td></tr>
+                  ) : (
+                    combinedRows.map((row, i) => {
+                      const isBuy = row._saudaType === "BUY";
+                      return (
+                        <tr key={`${row._saudaType}-${row.id}`}>
+                          <td data-label="S.NO.">{i + 1}</td>
+                          <td data-label="VIEW">
+                            <button
+                              type="button"
+                              onClick={() => setViewItem({ type: row._saudaType, row })}
+                              className="w-8 h-8 rounded-full bg-red-50 text-[#e7000b] hover:bg-red-100 border border-red-200 inline-flex items-center justify-center transition-colors cursor-pointer"
+                              title="View Details"
+                            >
+                              <Eye size={15} />
+                            </button>
+                          </td>
+                          <td data-label="TYPE">
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${isBuy ? "bg-blue-50 text-blue-700 border-blue-200" : "bg-red-50 text-[#e7000b] border-red-200"}`}>
+                              {row._saudaType}
+                            </span>
+                          </td>
+                          <td data-label="FROM">{row.from_party || "-"}</td>
+                          <td data-label="ORDER DT.">{row.order_date || "-"}</td>
+                          <td data-label="GRADE/MINES">{row.grade_mines || "-"}</td>
+                          <td data-label="BUYER / SELLER NAME" style={{ fontWeight: "bold", color: isBuy ? "var(--text)" : "var(--ember)" }}>
+                            {isBuy ? (row.buyer_name || "-") : (row.seller_name || "-")}
+                          </td>
+                          <td data-label="ORDER QTY.">{isBuy ? (row.buy_order_qty || "-") : (row.sell_order_qty || "-")}</td>
+                          <td data-label="BASIC RATE">{isBuy ? (row.buy_basic_rate || "-") : (row.sell_basic_rate || "-")}</td>
+                          <td data-label="BALANCE / LINKED" style={{ fontWeight: "bold", color: isBuy && row.balance_qty > 0 ? "#10b981" : "var(--muted)" }}>
+                            {isBuy ? row.balance_qty : (row.buy_sauda ? `${row.buy_sauda.buyer_name} (${row.buy_sauda.grade_mines})` : "-")}
+                          </td>
+                          <td data-label="LIFTER">{row.lifter_transport || "-"}</td>
+                          <td data-label="FREIGHT">{row.freight || "-"}</td>
+                          <td data-label="F. RATE">{row.freight_rate || "-"}</td>
+                          <td data-label="D.O.NO.">{row.do_no || "-"}</td>
+                          <td data-label="DUE DATE">{row.due_date || "-"}</td>
+                          <td data-label="REMARK">{row.remark || "-"}</td>
+                          <td data-label="ACTIONS">
+                            <div style={{ display: "flex", gap: "8px", justifyContent: "center" }}>
+                              <button onClick={() => { setActiveTab(row._saudaType); setEditingItem(row); setIsModalOpen(true); }} className="btn ghost" style={{ padding: "4px", color: "var(--primary)" }}><Edit size={16} /></button>
+                              <button onClick={() => handleDelete(row.id, row._saudaType)} className="btn ghost" style={{ padding: "4px", color: "var(--danger)" }}><Trash2 size={16} /></button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            );
+          })()}
         </div>
       </div>
 
@@ -672,6 +542,12 @@ export default function SaudaScalePage() {
         columns={activeTab === "BUY" ? buyModalColumns : sellModalColumns}
         tableName={activeTab === "BUY" ? "buy_sauda" : "sell_sauda"}
         showPdfUpload={false}
+        headerTabs={[
+          { key: "BUY", label: "Add BUY Sauda" },
+          { key: "SELL", label: "Add SELL Sauda" },
+        ]}
+        activeHeaderTab={activeTab}
+        onHeaderTabChange={setActiveTab}
       />
 
       {exportModal && (
@@ -698,27 +574,19 @@ export default function SaudaScalePage() {
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
-                    Select Columns ({activeTab === "BUY" ? selectedBuyCols.length : selectedSellCols.length})
+                    Select Columns ({selectedExportCols.length})
                   </span>
                   <div className="flex gap-2">
                     <button
                       type="button"
-                      onClick={() =>
-                        activeTab === "BUY"
-                          ? setSelectedBuyCols(BUY_EXPORT_COLS)
-                          : setSelectedSellCols(SELL_EXPORT_COLS)
-                      }
+                      onClick={() => setSelectedExportCols(UNIFIED_EXPORT_COLS)}
                       className="text-[11px] font-bold text-blue-600 hover:underline cursor-pointer"
                     >
                       Select All
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
-                        activeTab === "BUY"
-                          ? setSelectedBuyCols(["S.NO."])
-                          : setSelectedSellCols(["S.NO."])
-                      }
+                      onClick={() => setSelectedExportCols(["S.NO."])}
                       className="text-[11px] font-bold text-slate-400 hover:underline cursor-pointer"
                     >
                       Reset
@@ -726,27 +594,18 @@ export default function SaudaScalePage() {
                   </div>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 bg-slate-50 p-3 rounded-xl border border-slate-200 max-h-44 overflow-y-auto">
-                  {(activeTab === "BUY" ? BUY_EXPORT_COLS : SELL_EXPORT_COLS).map((col) => {
-                    const checked =
-                      activeTab === "BUY"
-                        ? selectedBuyCols.includes(col)
-                        : selectedSellCols.includes(col);
+                  {UNIFIED_EXPORT_COLS.map((col) => {
+                    const checked = selectedExportCols.includes(col);
                     return (
                       <label key={col} className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
                         <input
                           type="checkbox"
                           checked={checked}
-                          onChange={() => {
-                            if (activeTab === "BUY") {
-                              setSelectedBuyCols((prev) =>
-                                prev.includes(col) ? prev.filter((c) => c !== col) : [...prev, col]
-                              );
-                            } else {
-                              setSelectedSellCols((prev) =>
-                                prev.includes(col) ? prev.filter((c) => c !== col) : [...prev, col]
-                              );
-                            }
-                          }}
+                          onChange={() =>
+                            setSelectedExportCols((prev) =>
+                              prev.includes(col) ? prev.filter((c) => c !== col) : [...prev, col]
+                            )
+                          }
                           className="rounded accent-[#e7000b] cursor-pointer"
                         />
                         <span className="truncate">{col}</span>
@@ -756,21 +615,43 @@ export default function SaudaScalePage() {
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setExportModal(null)}
-                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={() => executeExport(exportModal, activeTab)}
-                  className="px-5 py-2 rounded-xl bg-[#e7000b] hover:bg-[#c50009] text-white text-xs font-bold cursor-pointer transition-colors"
-                >
-                  Download {exportModal}
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+                <div className="flex items-center gap-1.5">
+                  {[
+                    { key: "BUY", label: "Only Buy" },
+                    { key: "SELL", label: "Only Sell" },
+                    { key: "BOTH", label: "Both" },
+                  ].map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => setExportScope(opt.key)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                        exportScope === opt.key
+                          ? "bg-[#e7000b] text-white border-[#e7000b]"
+                          : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setExportModal(null)}
+                    className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => executeExport(exportModal)}
+                    className="px-5 py-2 rounded-xl bg-[#e7000b] hover:bg-[#c50009] text-white text-xs font-bold cursor-pointer transition-colors"
+                  >
+                    Download {exportModal}
+                  </button>
+                </div>
               </div>
             </div>
           </div>

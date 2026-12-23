@@ -27,17 +27,35 @@ export default function Ledger() {
     setShowViewModal(true);
   };
 
+  const fetchAllRows = async (table) => {
+    let allRows = [];
+    let from = 0;
+    const step = 1000;
+    while (true) {
+      const { data, error } = await supabase
+        .from(table)
+        .select('*')
+        .order('created_at', { ascending: false })
+        .range(from, from + step - 1);
+      if (error || !data || data.length === 0) break;
+      allRows = [...allRows, ...data];
+      if (data.length < step) break;
+      from += step;
+    }
+    return allRows;
+  };
+
   const fetchCredits = async () => {
     try {
-      const { data: creditsData } = await supabase.from('petty_cash_addcash_credits').select('*');
-      if (creditsData) setCredits(creditsData);
+      const creditsData = await fetchAllRows('petty_cash_addcash_credits');
+      setCredits(creditsData);
     } catch (e) {}
   };
 
   const fetchExpenses = async () => {
     try {
-      const { data: expensesData } = await supabase.from('petty_cash_expenses').select('*');
-      if (expensesData) setExpenses(expensesData);
+      const expensesData = await fetchAllRows('petty_cash_expenses');
+      setExpenses(expensesData);
     } catch (e) {}
   };
 
