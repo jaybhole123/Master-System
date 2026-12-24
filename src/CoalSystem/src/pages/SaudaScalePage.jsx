@@ -17,12 +17,18 @@ export default function SaudaScalePage() {
     "ORDER QTY.", "BASIC RATE", "BALANCE / LINKED", "LIFTER", "FREIGHT",
     "F. RATE", "D.O.NO.", "DUE DATE", "REMARK"
   ];
+  const LEDGER_EXPORT_COLS = [
+    "S.NO.", "DATE", "TYPE", "PARTY NAME", "GRADE / MINES",
+    "BUY QTY (+)", "SELL QTY (-)", "RUNNING BALANCE (MT)", "BASIC RATE (₹)"
+  ];
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [viewItem, setViewItem] = useState(null);
   const [exportModal, setExportModal] = useState(null); // 'EXCEL' | 'PDF' | null
   const [exportScope, setExportScope] = useState("BOTH"); // 'BUY' | 'SELL' | 'BOTH'
   const [selectedExportCols, setSelectedExportCols] = useState(UNIFIED_EXPORT_COLS);
+  const [selectedLedgerCols, setSelectedLedgerCols] = useState(LEDGER_EXPORT_COLS);
+  const [viewMode, setViewMode] = useState("TABLE"); // 'TABLE' | 'LEDGER'
   const [editingItem, setEditingItem] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -250,6 +256,19 @@ export default function SaudaScalePage() {
   const uniqueBuyers = [...new Set(buyData.map(d => d.buyer_name).filter(Boolean))];
   const uniqueSellers = [...new Set(sellData.map(d => d.seller_name).filter(Boolean))];
 
+  const fmtDateDDMMYY = (val) => {
+    if (!val) return "-";
+    const s = String(val).trim();
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+    const d = new Date(s);
+    if (isNaN(d.getTime())) return s;
+    const dd = String(d.getDate()).padStart(2, "0");
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const yyyy = String(d.getFullYear());
+    return `${dd}-${mm}-${yyyy}`;
+  };
+
   const filterRowCols = (row, cols) => {
     const out = {};
     cols.forEach((c) => { out[c] = row[c]; });
@@ -269,7 +288,7 @@ export default function SaudaScalePage() {
         "S.NO.": i + 1,
         "TYPE": r._saudaType,
         "FROM": r.from_party || "-",
-        "ORDER DT.": r.order_date || "-",
+        "ORDER DT.": fmtDateDDMMYY(r.order_date),
         "GRADE/MINES": r.grade_mines || "-",
         "BUYER / SELLER NAME": isBuy ? (r.buyer_name || "-") : (r.seller_name || "-"),
         "ORDER QTY.": isBuy ? (r.buy_order_qty || 0) : (r.sell_order_qty || 0),
@@ -281,27 +300,58 @@ export default function SaudaScalePage() {
         "FREIGHT": r.freight || "-",
         "F. RATE": r.freight_rate || 0,
         "D.O.NO.": r.do_no || "-",
-        "DUE DATE": r.due_date || "-",
+        "DUE DATE": fmtDateDDMMYY(r.due_date),
         "REMARK": r.remark || "-",
+      }, cols);
+    });
+  };
+
+  const getLedgerExportRows = () => {
+    const ledgerChrono = [
+      ...(exportScope === "BUY" || exportScope === "BOTH" ? filteredBuyData.map((r) => ({ ...r, _saudaType: "BUY" })) : []),
+      ...(exportScope === "SELL" || exportScope === "BOTH" ? filteredSellData.map((r) => ({ ...r, _saudaType: "SELL" })) : []),
+    ].sort((a, b) => new Date(a.order_date || 0) - new Date(b.order_date || 0));
+
+    let runningBal = 0;
+    return ledgerChrono.map((r) => {
+      const isBuy = r._saudaType === "BUY";
+      const buyQ = isBuy ? (Number(r.buy_order_qty) || 0) : 0;
+      const sellQ = !isBuy ? (Number(r.sell_order_qty) || 0) : 0;
+      runningBal += buyQ - sellQ;
+      return { ...r, _buyQ: buyQ, _sellQ: sellQ, _runningBal: runningBal };
+    }).reverse().map((row, i) => {
+      const isBuy = row._saudaType === "BUY";
+      const cols = selectedLedgerCols.length ? selectedLedgerCols : LEDGER_EXPORT_COLS;
+      return filterRowCols({
+        "S.NO.": i + 1,
+        "DATE": fmtDateDDMMYY(row.order_date),
+        "TYPE": row._saudaType,
+        "PARTY NAME": isBuy ? (row.buyer_name || "-") : (row.seller_name || "-"),
+        "GRADE / MINES": row.grade_mines || "-",
+        "BUY QTY (+)": row._buyQ ? `+${row._buyQ}` : "-",
+        "SELL QTY (-)": row._sellQ ? `-${row._sellQ}` : "-",
+        "RUNNING BALANCE (MT)": `${row._runningBal} MT`,
+        "BASIC RATE (₹)": isBuy ? (row.buy_basic_rate || "-") : (row.sell_basic_rate || "-"),
       }, cols);
     });
   };
 
   const executeExport = (format) => {
     setExportModal(null);
-    const rows = getUnifiedExportRows();
+    const isLedger = viewMode === "LEDGER";
+    const rows = isLedger ? getLedgerExportRows() : getUnifiedExportRows();
     if (format === "EXCEL") {
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "Sauda Report");
-      XLSX.writeFile(wb, "Sauda_Report.xlsx");
+      XLSX.utils.book_append_sheet(wb, ws, isLedger ? "Sauda Ledger" : "Sauda Report");
+      XLSX.writeFile(wb, isLedger ? "Sauda_Ledger_Report.xlsx" : "Sauda_Report.xlsx");
       return;
     }
 
     const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
     doc.setFontSize(13);
     doc.setTextColor(180, 0, 15);
-    doc.text("SAUDA REPORT (BUY & SELL)", 10, 12);
+    doc.text(isLedger ? "SAUDA LEDGER REPORT" : "SAUDA REPORT (BUY & SELL)", 10, 12);
     const head = [Object.keys(rows[0] || { "S.NO.": 1 })];
     const body = rows.map((r) => Object.values(r));
     autoTable(doc, {
@@ -309,10 +359,10 @@ export default function SaudaScalePage() {
       body,
       startY: 18,
       margin: { left: 8, right: 8 },
-      styles: { fontSize: 6.2, cellPadding: 1.5, overflow: "linebreak" },
+      styles: { fontSize: isLedger ? 8 : 6.2, cellPadding: 1.5, overflow: "linebreak" },
       headStyles: { fillColor: [200, 16, 46], textColor: 255, fontStyle: "bold" },
     });
-    doc.save("Sauda_Report.pdf");
+    doc.save(isLedger ? "Sauda_Ledger_Report.pdf" : "Sauda_Report.pdf");
   };
 
   return (
@@ -423,8 +473,41 @@ export default function SaudaScalePage() {
       </div>
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "12px", marginBottom: "16px" }}>
-        <div style={{ fontSize: "13px", fontWeight: "700", color: "var(--muted)" }}>
-          Showing All Records ({filteredBuyData.length} Buy · {filteredSellData.length} Sell)
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: "4px", background: "var(--panel)", padding: "4px", borderRadius: "10px", border: "1px solid var(--line)" }}>
+            <button
+              type="button"
+              onClick={() => setViewMode("TABLE")}
+              style={{
+                padding: "6px 16px",
+                borderRadius: "6px",
+                border: "none",
+                fontWeight: "700",
+                fontSize: "12px",
+                cursor: "pointer",
+                background: viewMode === "TABLE" ? "var(--ember)" : "transparent",
+                color: viewMode === "TABLE" ? "white" : "var(--muted)",
+              }}
+            >
+              All Records ({filteredBuyData.length + filteredSellData.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("LEDGER")}
+              style={{
+                padding: "6px 16px",
+                borderRadius: "6px",
+                border: "none",
+                fontWeight: "700",
+                fontSize: "12px",
+                cursor: "pointer",
+                background: viewMode === "LEDGER" ? "var(--ember)" : "transparent",
+                color: viewMode === "LEDGER" ? "white" : "var(--muted)",
+              }}
+            >
+              Ledger
+            </button>
+          </div>
         </div>
         <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
           <button
@@ -447,6 +530,74 @@ export default function SaudaScalePage() {
       <div className="panel" style={{ padding: "0", overflow: "hidden" }}>
         <div className="tableWrap" style={{ overflowX: "auto", width: "100%" }}>
           {(() => {
+            if (viewMode === "LEDGER") {
+              const ledgerChrono = [
+                ...filteredBuyData.map((r) => ({ ...r, _saudaType: "BUY" })),
+                ...filteredSellData.map((r) => ({ ...r, _saudaType: "SELL" })),
+              ].sort((a, b) => new Date(a.order_date || 0) - new Date(b.order_date || 0));
+
+              let runningBal = 0;
+              const ledgerRows = ledgerChrono.map((r) => {
+                const isBuy = r._saudaType === "BUY";
+                const buyQ = isBuy ? (Number(r.buy_order_qty) || 0) : 0;
+                const sellQ = !isBuy ? (Number(r.sell_order_qty) || 0) : 0;
+                runningBal += buyQ - sellQ;
+                return { ...r, _buyQ: buyQ, _sellQ: sellQ, _runningBal: runningBal };
+              }).reverse();
+
+              return (
+                <table className="stable">
+                  <thead>
+                    <tr>
+                      <th>S.NO.</th>
+                      <th>DATE</th>
+                      <th>TYPE</th>
+                      <th>PARTY NAME</th>
+                      <th>GRADE / MINES</th>
+                      <th>BUY QTY (+)</th>
+                      <th>SELL QTY (-)</th>
+                      <th>RUNNING BALANCE (MT)</th>
+                      <th>BASIC RATE (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ledgerRows.length === 0 ? (
+                      <tr><td colSpan={9} style={{ textAlign: "center" }}>No ledger entries found.</td></tr>
+                    ) : (
+                      ledgerRows.map((row, i) => {
+                        const isBuy = row._saudaType === "BUY";
+                        return (
+                          <tr key={`ledger-${row._saudaType}-${row.id}`}>
+                            <td data-label="S.NO.">{i + 1}</td>
+                            <td data-label="DATE">{fmtDateDDMMYY(row.order_date)}</td>
+                            <td data-label="TYPE">
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${isBuy ? "bg-blue-50 text-blue-700 border-blue-200" : "bg-red-50 text-[#e7000b] border-red-200"}`}>
+                                {row._saudaType}
+                              </span>
+                            </td>
+                            <td data-label="PARTY NAME" style={{ fontWeight: "bold", color: isBuy ? "var(--text)" : "var(--ember)" }}>
+                              {isBuy ? (row.buyer_name || "-") : (row.seller_name || "-")}
+                            </td>
+                            <td data-label="GRADE / MINES">{row.grade_mines || "-"}</td>
+                            <td data-label="BUY QTY (+)" style={{ fontWeight: "bold", color: "#2563eb" }}>
+                              {row._buyQ ? `+${row._buyQ.toLocaleString()}` : "-"}
+                            </td>
+                            <td data-label="SELL QTY (-)" style={{ fontWeight: "bold", color: "#e7000b" }}>
+                              {row._sellQ ? `-${row._sellQ.toLocaleString()}` : "-"}
+                            </td>
+                            <td data-label="RUNNING BALANCE (MT)" style={{ fontWeight: "900", color: row._runningBal >= 0 ? "#10b981" : "#e7000b" }}>
+                              {row._runningBal.toLocaleString()} MT
+                            </td>
+                            <td data-label="BASIC RATE (₹)">{isBuy ? (row.buy_basic_rate || "-") : (row.sell_basic_rate || "-")}</td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              );
+            }
+
             const combinedRows = [
               ...filteredBuyData.map((r) => ({ ...r, _saudaType: "BUY" })),
               ...filteredSellData.map((r) => ({ ...r, _saudaType: "SELL" })),
@@ -500,7 +651,7 @@ export default function SaudaScalePage() {
                             </span>
                           </td>
                           <td data-label="FROM">{row.from_party || "-"}</td>
-                          <td data-label="ORDER DT.">{row.order_date || "-"}</td>
+                          <td data-label="ORDER DT.">{fmtDateDDMMYY(row.order_date)}</td>
                           <td data-label="GRADE/MINES">{row.grade_mines || "-"}</td>
                           <td data-label="BUYER / SELLER NAME" style={{ fontWeight: "bold", color: isBuy ? "var(--text)" : "var(--ember)" }}>
                             {isBuy ? (row.buyer_name || "-") : (row.seller_name || "-")}
@@ -514,7 +665,7 @@ export default function SaudaScalePage() {
                           <td data-label="FREIGHT">{row.freight || "-"}</td>
                           <td data-label="F. RATE">{row.freight_rate || "-"}</td>
                           <td data-label="D.O.NO.">{row.do_no || "-"}</td>
-                          <td data-label="DUE DATE">{row.due_date || "-"}</td>
+                          <td data-label="DUE DATE">{fmtDateDDMMYY(row.due_date)}</td>
                           <td data-label="REMARK">{row.remark || "-"}</td>
                           <td data-label="ACTIONS">
                             <div style={{ display: "flex", gap: "8px", justifyContent: "center" }}>
@@ -574,19 +725,27 @@ export default function SaudaScalePage() {
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
-                    Select Columns ({selectedExportCols.length})
+                    Select Columns ({viewMode === "LEDGER" ? selectedLedgerCols.length : selectedExportCols.length})
                   </span>
                   <div className="flex gap-2">
                     <button
                       type="button"
-                      onClick={() => setSelectedExportCols(UNIFIED_EXPORT_COLS)}
+                      onClick={() =>
+                        viewMode === "LEDGER"
+                          ? setSelectedLedgerCols(LEDGER_EXPORT_COLS)
+                          : setSelectedExportCols(UNIFIED_EXPORT_COLS)
+                      }
                       className="text-[11px] font-bold text-blue-600 hover:underline cursor-pointer"
                     >
                       Select All
                     </button>
                     <button
                       type="button"
-                      onClick={() => setSelectedExportCols(["S.NO."])}
+                      onClick={() =>
+                        viewMode === "LEDGER"
+                          ? setSelectedLedgerCols(["S.NO."])
+                          : setSelectedExportCols(["S.NO."])
+                      }
                       className="text-[11px] font-bold text-slate-400 hover:underline cursor-pointer"
                     >
                       Reset
@@ -594,18 +753,27 @@ export default function SaudaScalePage() {
                   </div>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 bg-slate-50 p-3 rounded-xl border border-slate-200 max-h-44 overflow-y-auto">
-                  {UNIFIED_EXPORT_COLS.map((col) => {
-                    const checked = selectedExportCols.includes(col);
+                  {(viewMode === "LEDGER" ? LEDGER_EXPORT_COLS : UNIFIED_EXPORT_COLS).map((col) => {
+                    const checked =
+                      viewMode === "LEDGER"
+                        ? selectedLedgerCols.includes(col)
+                        : selectedExportCols.includes(col);
                     return (
                       <label key={col} className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
                         <input
                           type="checkbox"
                           checked={checked}
-                          onChange={() =>
-                            setSelectedExportCols((prev) =>
-                              prev.includes(col) ? prev.filter((c) => c !== col) : [...prev, col]
-                            )
-                          }
+                          onChange={() => {
+                            if (viewMode === "LEDGER") {
+                              setSelectedLedgerCols((prev) =>
+                                prev.includes(col) ? prev.filter((c) => c !== col) : [...prev, col]
+                              );
+                            } else {
+                              setSelectedExportCols((prev) =>
+                                prev.includes(col) ? prev.filter((c) => c !== col) : [...prev, col]
+                              );
+                            }
+                          }}
                           className="rounded accent-[#e7000b] cursor-pointer"
                         />
                         <span className="truncate">{col}</span>
@@ -725,13 +893,13 @@ export default function SaudaScalePage() {
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 {[
                   { label: "From", val: viewItem.row.from_party },
-                  { label: "Order Date", val: viewItem.row.order_date },
+                  { label: "Order Date", val: fmtDateDDMMYY(viewItem.row.order_date) },
                   { label: "Grade / Mines", val: viewItem.row.grade_mines },
                   { label: "Lifter / Transport", val: viewItem.row.lifter_transport },
                   { label: "Freight", val: viewItem.row.freight },
                   { label: "Freight Rate", val: viewItem.row.freight_rate },
                   { label: "D.O. No.", val: viewItem.row.do_no },
-                  { label: "Due Date", val: viewItem.row.due_date },
+                  { label: "Due Date", val: fmtDateDDMMYY(viewItem.row.due_date) },
                   { label: "Remark", val: viewItem.row.remark },
                 ].map((item) => (
                   <div key={item.label} className="bg-white rounded-xl p-3 border border-slate-200/80 shadow-2xs">

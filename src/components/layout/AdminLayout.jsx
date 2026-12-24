@@ -495,35 +495,10 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode, showLa
 
         let dispatchCount = 0;
         try {
-          // Check do_master or truck_dispatch or fallback tables
-          const { count: doCount } = await supabase
-            .from('do_master')
-            .select('*', { count: 'exact', head: true });
-
-          if (doCount !== null && doCount !== undefined && doCount > 0) {
-            dispatchCount = doCount;
-          } else {
-            const { count: truckCount } = await supabase
-              .from('truck_dispatch')
-              .select('*', { count: 'exact', head: true });
-
-            if (truckCount !== null && truckCount !== undefined && truckCount > 0) {
-              dispatchCount = truckCount;
-            } else {
-              const { count: legacyTruckCount } = await supabase
-                .from('coal_truck_dispatches')
-                .select('*', { count: 'exact', head: true });
-              
-              if (legacyTruckCount !== null && legacyTruckCount !== undefined && legacyTruckCount > 0) {
-                dispatchCount = legacyTruckCount;
-              } else {
-                const { count: recordCount } = await supabase
-                  .from('dispatch_records')
-                  .select('*', { count: 'exact', head: true });
-                dispatchCount = recordCount || 0;
-              }
-            }
-          }
+          const { count: truckCount } = await supabase
+            .from('dispatch_truck_entries')
+            .select('id', { count: 'exact', head: true });
+          dispatchCount = truckCount || 0;
         } catch(e) {
           try {
             const localData = JSON.parse(localStorage.getItem('coalDispatchV2') || '{}');
