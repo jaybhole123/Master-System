@@ -917,7 +917,7 @@ const WorkOrder = () => {
       }));
 
       const canvas = await html2canvas(element, {
-        scale: 2,
+        scale: 1.15,
         useCORS: true,
         allowTaint: true,
         scrollX: 0,
@@ -925,7 +925,7 @@ const WorkOrder = () => {
         backgroundColor: '#ffffff'
       });
 
-      const pdf = new jsPDF('p', 'mm', 'a4');
+      const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4', compress: true });
       const pageWidth = pdf.internal.pageSize.getWidth(); // 210mm
       const pageHeight = pdf.internal.pageSize.getHeight(); // 297mm
 
@@ -952,8 +952,8 @@ const WorkOrder = () => {
       const x = marginX + ((maxW - finalW) / 2);
       const y = marginY;
 
-      const imgData = canvas.toDataURL('image/jpeg', 0.98);
-      pdf.addImage(imgData, 'JPEG', x, y, finalW, finalH);
+      const imgData = canvas.toDataURL('image/jpeg', 0.55);
+      pdf.addImage(imgData, 'JPEG', x, y, finalW, finalH, undefined, 'FAST');
 
       toast.dismiss();
 

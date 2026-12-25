@@ -402,7 +402,7 @@ const MODULES = [
   {
     id: 'Transport Reporting',
     name: 'Transport Reporting',
-    pages: ['System Flow', 'Dashboard', 'Purchase Truck', 'Fastag', 'Challan', 'Truck Reports', 'Monthly Truck Maintenance']
+    pages: ['System Flow', 'Dashboard', 'Purchase Truck', 'Fastag', 'Challan', 'Truck Reports', 'Monthly Truck Maintenance', 'Order Delivery']
   },
   {
     id: 'Hindustan Dhaatu Ltd (Sponge) Report',
@@ -489,7 +489,7 @@ export default function GlobalSettings() {
     setLoading(true);
     const { data, error } = await supabase
       .from('users')
-      .select('id, created_at, user_name, password, employee_id, email_id, number, role, status, department, designation, system_access, page_access, profile_image, display_order')
+      .select('id, created_at, user_name, employee_id, email_id, number, role, status, department, designation, system_access, page_access, display_order')
       .order('display_order', { ascending: true })
       .order('created_at', { ascending: false });
 
@@ -612,8 +612,8 @@ export default function GlobalSettings() {
 
   const handleSaveUser = async (e) => {
     e.preventDefault();
-    if (!formData.user_name || !formData.password) {
-      showToast('Username and Password are required', 'error');
+    if (!formData.user_name || (!editingUser && !formData.password)) {
+      showToast(editingUser ? 'Username is required' : 'Username and Password are required', 'error');
       return;
     }
 
@@ -622,6 +622,9 @@ export default function GlobalSettings() {
         system_access: Array.isArray(formData.system_access) ? formData.system_access.join(',') : '', 
         page_access: typeof formData.page_access === 'object' ? JSON.stringify(formData.page_access) : (formData.page_access || '')
     };
+    if (editingUser && !formData.password) {
+      delete payload.password;
+    }
     
     if (editingUser) {
       const { error } = await supabase.from('users').update(payload).eq('id', editingUser.id);

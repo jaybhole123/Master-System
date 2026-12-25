@@ -461,7 +461,7 @@ export default function MasterDashboard() {
           { data: salesOrders },
           { data: paymentAdvices },
           { data: seclIntimations },
-          { data: invoices },
+          { count: invoicesCount },
           { data: doMasters },
           { data: doAllotments },
           { data: truckEntries }
@@ -469,7 +469,7 @@ export default function MasterDashboard() {
           supabase.from('sales_orders').select('sales_order_valid_to'),
           supabase.from('secl_payment_advices').select('due_date'),
           supabase.from('secl_intimation_format_1').select('quantity_allotted, winning_bid_price_rs_mt'),
-          supabase.from('invoices').select('id'),
+          supabase.from('invoices').select('id', { count: 'exact', head: true }),
           supabase.from('dispatch_do_master').select('id, total_do_qty'),
           supabase.from('dispatch_do_allotment').select('id, order_qty'),
           supabase.from('dispatch_truck_entries').select('id, net_qty, is_done')
@@ -479,7 +479,7 @@ export default function MasterDashboard() {
         const so = safeArr(salesOrders);
         const pa = safeArr(paymentAdvices);
         const secl = safeArr(seclIntimations);
-        const inv = safeArr(invoices);
+        const invCount = invoicesCount || 0;
         const doM = safeArr(doMasters);
         const doA = safeArr(doAllotments);
         const trk = safeArr(truckEntries);
@@ -547,7 +547,7 @@ export default function MasterDashboard() {
           { name: "Valid Payment Advices", value: paValid },
           { name: "Expired Payment Advices", value: paExpired },
           { name: "SECL Extractions", value: secl.length },
-          { name: "Invoices", value: inv.length }
+          { name: "Invoices", value: invCount }
         ].filter(d => d.value > 0);
 
         if (distData.length === 0) {

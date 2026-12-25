@@ -259,6 +259,10 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode, showLa
     const fetchSchedulerCounts = async () => {
       if (!isSuperAdmin && !systemAccess.includes("Daily Scheduler")) return;
       try {
+        const c = JSON.parse(sessionStorage.getItem('scheduler_badges_cache') || 'null');
+        if (c?.ts && Date.now() - c.ts < 180000 && c.data) { if (isMounted) setSchedulerBadges(c.data); return; }
+      } catch (e) {}
+      try {
         const fetchCount = async (table, filters = {}) => {
           let query = supabase.from(table).select('*', { count: 'exact', head: true });
           for (const [key, val] of Object.entries(filters)) {
@@ -314,6 +318,10 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode, showLa
     let isMounted = true;
     const fetchHrCounts = async () => {
       if (!isSuperAdmin && !systemAccess.includes("HR System")) return;
+      try {
+        const c = JSON.parse(sessionStorage.getItem('hr_badges_cache') || 'null');
+        if (c?.ts && Date.now() - c.ts < 180000 && c.data) { if (isMounted) setHrBadges(c.data); return; }
+      } catch (e) {}
       try {
         const fetchCount = async (table, filterCol, filterVal) => {
           let query = supabase.from(table).select('*', { count: 'exact', head: true });
@@ -464,6 +472,16 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode, showLa
     const fetchCoalCounts = async () => {
       if (!isSuperAdmin && !systemAccess.includes("Coal System")) return;
       try {
+        const cachedRaw = sessionStorage.getItem('coal_badges_cache');
+        if (cachedRaw) {
+          const cached = JSON.parse(cachedRaw);
+          if (cached?.ts && Date.now() - cached.ts < 180000 && cached.data) {
+            if (isMounted) setCoalBadges(cached.data);
+            return;
+          }
+        }
+      } catch (e) {}
+      try {
         const fetchCount = async (table, checkStatus = true) => {
           try {
             let query = supabase.from(table).select('*', { count: 'exact', head: true });
@@ -576,6 +594,10 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode, showLa
     let isMounted = true;
     const fetchTransportCounts = async () => {
       if (!isSuperAdmin && !systemAccess.includes("Transport Reporting") && !systemAccess.includes("Transport System")) return;
+      try {
+        const c = JSON.parse(sessionStorage.getItem('transport_badges_cache') || 'null');
+        if (c?.ts && Date.now() - c.ts < 180000 && c.data) { if (isMounted) setTransportBadges(c.data); return; }
+      } catch (e) {}
       try {
         const fetchCount = async (table, filterCol, filterVal) => {
           try {
@@ -699,6 +721,13 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode, showLa
   useEffect(() => {
     let isMounted = true;
     const fetchDocCounts = async () => {
+      try {
+        const c = JSON.parse(sessionStorage.getItem('doc_badges_cache') || 'null');
+        if (c?.ts && Date.now() - c.ts < 300000 && c.data) {
+          if (isMounted) setDocStats(c.data);
+          return;
+        }
+      } catch (e) {}
       try {
         const GOOGLE_SCRIPT_URL = import.meta.env.VITE_GOOGLE_SCRIPT_URL || "https://script.google.com/macros/s/AKfycbydeOLTJ81fFwTZ85dVDd5GrbSKASsnjlxK9c_owQ_KCFkTUxAeHBfRtjFCMb-zeo6Qgw/exec";
         if (!GOOGLE_SCRIPT_URL) return;
@@ -1689,6 +1718,14 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode, showLa
       showFor: ["admin", "user", "HOD"],
       module: "Transport Reporting",
       badge: transportBadges["Monthly Truck Maintenance"] > 0 ? transportBadges["Monthly Truck Maintenance"] : null,
+    },
+    {
+      href: "/transport-system/order-delivery",
+      label: "Order Delivery",
+      icon: ClipboardList,
+      active: location.pathname === "/transport-system/order-delivery",
+      showFor: ["admin", "user", "HOD"],
+      module: "Transport Reporting",
     },
 
     // --- Coal System Module Routes ---

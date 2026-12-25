@@ -666,12 +666,12 @@ const OfferLetter = () => {
       element.style.height = 'auto';
       element.style.minHeight = '1131px';
       element.style.border = 'none';
-      const canvas = await html2canvas(element, { scale: 2, windowWidth: 800 });
+      const canvas = await html2canvas(element, { scale: 1.15, windowWidth: 800 });
       element.style.border = '1px solid #ccc';
       element.style.width = originalWidth;
       element.style.minHeight = '1131px';
-      const imgData = canvas.toDataURL('image/png');
-      const pdf = new jsPDF('p', 'mm', 'a4');
+      const imgData = canvas.toDataURL('image/jpeg', 0.55);
+      const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4', compress: true });
       const pdfWidth = pdf.internal.pageSize.getWidth();
       const pdfPageHeight = pdf.internal.pageSize.getHeight();
       let imgWidth = pdfWidth;
@@ -681,7 +681,7 @@ const OfferLetter = () => {
         imgHeight = pdfPageHeight;
         imgWidth = pdfWidth * ratio;
       }
-      pdf.addImage(imgData, 'PNG', (pdfWidth - imgWidth) / 2, 0, imgWidth, imgHeight);
+      pdf.addImage(imgData, 'JPEG', (pdfWidth - imgWidth) / 2, 0, imgWidth, imgHeight, undefined, 'FAST');
       pdf.save(`Offer_Letter_${(previewData?.buyerName || 'Offer').split(' ')[0]}.pdf`);
       toast.success('PDF downloaded!');
     } catch (err) {
