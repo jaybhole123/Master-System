@@ -819,7 +819,7 @@ export default function MasterDashboard() {
         ═══════════════════════════════════════════════════════════ */}
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start w-full">
           {/* Left Sticky Profile Card */}
-          <div className="xl:col-span-3 xl:sticky xl:top-4 bg-white rounded-2xl p-6 shadow-xs border border-slate-200/80 flex flex-col items-center text-center space-y-5">
+          <div className="xl:col-span-3 xl:sticky xl:top-6 my-6 bg-white rounded-2xl p-5 shadow-xs border border-slate-200/80 flex flex-col items-center text-center space-y-3.5">
             <div className="relative">
               <div className="w-24 h-24 rounded-full bg-gradient-to-br from-[#e7000b] to-[#8f0009] text-white flex items-center justify-center text-3xl font-black shadow-md ring-4 ring-red-50">
                 {(username || "A").charAt(0).toUpperCase()}

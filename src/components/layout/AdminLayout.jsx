@@ -1721,9 +1721,17 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode, showLa
     },
     {
       href: "/transport-system/order-delivery",
-      label: "Order Delivery",
+      label: "Order Book",
       icon: ClipboardList,
       active: location.pathname === "/transport-system/order-delivery",
+      showFor: ["admin", "user", "HOD"],
+      module: "Transport Reporting",
+    },
+    {
+      href: "/transport-system/freight-report",
+      label: "Freight Report System",
+      icon: ClipboardList,
+      active: location.pathname === "/transport-system/freight-report",
       showFor: ["admin", "user", "HOD"],
       module: "Transport Reporting",
     },

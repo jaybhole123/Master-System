@@ -84,6 +84,7 @@ import FastagSystem from "./TransportSystem/src/pages/FastagSystem"
 import ChallanSystem from "./TransportSystem/src/pages/ChallanSystem"
 import MonthlyTruckMaintenance from "./TransportSystem/src/pages/MonthlyTruckMaintenance"
 import OrderDelivery from "./TransportSystem/src/pages/OrderDelivery"
+import FreightReportSystem from "./TransportSystem/src/pages/FreightReportSystem"
 
 // --- Inventory System (IMS) Imports ---
 import { AppProvider as InventoryProvider } from "./Inventory_System/src/context/AppContext"
@@ -751,6 +752,7 @@ function App() {
                     <Route path="/transport-system/Challan" element={<TransportSystemWrapper><ChallanSystem /></TransportSystemWrapper>} />
                     <Route path="/transport-system/monthly-truck-maintenance" element={<TransportSystemWrapper><MonthlyTruckMaintenance /></TransportSystemWrapper>} />
                     <Route path="/transport-system/order-delivery" element={<TransportSystemWrapper><OrderDelivery /></TransportSystemWrapper>} />
+                    <Route path="/transport-system/freight-report" element={<TransportSystemWrapper><FreightReportSystem /></TransportSystemWrapper>} />
 
                     {/* --- Document Vault System Routes --- */}
                     <Route path="/document-vault/system-flow" element={<DocumentVaultWrapper><DocumentVaultSystemFlow /></DocumentVaultWrapper>} />

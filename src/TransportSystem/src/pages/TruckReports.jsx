@@ -744,7 +744,10 @@ export default function TruckReports() {
       biltyExpSum += parseFloat(row.biltyExp) || 0;
       advanceSum += parseFloat(row.advance) || 0;
       fastagSum += parseFloat(row.fastagExp) || 0;
-      shortageSum += parseFloat(row.shortageAmount) || 0;
+      const shortageVal = parseFloat(row.shortageAmount) || 0;
+      if (shortageVal < -0.04) {
+        shortageSum += shortageVal;
+      }
 
       // Expense
       const exp = parseFloat(row.totalExpenses) || 0;
@@ -770,7 +773,7 @@ export default function TruckReports() {
       biltyExpSum: Math.round(biltyExpSum),
       advanceSum: Math.round(advanceSum),
       fastagSum: Math.round(fastagSum),
-      shortageSum: Math.round(shortageSum),
+      shortageSum: Number(shortageSum.toFixed(2)),
       totalExpensesSum: Math.round(totalExpensesSum),
       totalFreightSum: Math.round(totalFreightSum),
       balanceFreightSum: Math.round(balanceFreightSum)
@@ -2167,7 +2170,7 @@ export default function TruckReports() {
               Shortage
             </span>
             <div className="text-lg sm:text-xl font-black text-rose-600 tracking-tight">
-              ₹{Math.round(tableSubtotals.shortageSum).toLocaleString('en-IN')}
+              {tableSubtotals.shortageSum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MT
             </div>
             <span className="text-[10px] text-rose-500 font-medium">Weight Deduction</span>
           </div>
@@ -2572,13 +2575,19 @@ export default function TruckReports() {
                       <td className="py-3.5 px-3.5 text-right font-medium text-slate-600 whitespace-nowrap">
                         ₹{row.fastagExp || 0}
                       </td>
-                      <td className="py-3.5 px-3.5 text-right font-medium text-slate-600 whitespace-nowrap">
-                        {(() => {
-                          if (!row.shortageAmount && row.shortageAmount !== 0) return '₹0';
-                          const n = parseFloat(row.shortageAmount);
-                          return isNaN(n) ? '₹0' : `₹${parseFloat(n.toFixed(2))}`;
-                        })()}
-                      </td>
+                      {(() => {
+                        const n = parseFloat(row.shortageAmount);
+                        const isShortageAlert = !isNaN(n) && n < -0.04;
+                        return (
+                          <td className={`py-3.5 px-3.5 text-right whitespace-nowrap ${isShortageAlert ? 'bg-red-50 text-red-600 font-bold' : 'font-medium text-slate-600'}`}>
+                            {!row.shortageAmount && row.shortageAmount !== 0
+                              ? '0 MT'
+                              : isNaN(n)
+                              ? '0 MT'
+                              : `${parseFloat(n.toFixed(2))} MT`}
+                          </td>
+                        );
+                      })()}
                       <td className="py-3.5 px-3.5 text-right font-black text-amber-700 bg-amber-50/30 whitespace-nowrap">
                         ₹{totalExpDisplay.toLocaleString('en-IN')}
                       </td>

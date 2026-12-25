@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import * as XLSX from 'xlsx';
+import supabase from '../../../SupabaseClient';
 import { Eye, BookOpen, List, ArrowDown, ArrowUp, ArrowLeftRight, ArrowLeft, Download, Upload, Trash2, Plus, X, Pencil } from 'lucide-react';
 
 const SEED = [
@@ -137,22 +138,51 @@ const side = (o) => (isJB(o.buyer) && !isJB(o.seller) ? 'buy' : isJB(o.seller) &
 const bal = (o) => Math.round((o.qty - o.disp) * 100) / 100;
 const num = (n) => (+n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
+const mapDbRow = (r) => ({
+  id: r.id,
+  date: r.order_date || '',
+  no: r.order_no || '',
+  buyer: r.buyer || '',
+  seller: r.seller || '',
+  item: r.item || '',
+  rate: Number(r.rate) || 0,
+  qty: Number(r.qty) || 0,
+  disp: Number(r.disp) || 0,
+  rem: r.remarks || '',
+});
+
+const toDbRow = (f) => ({
+  order_date: f.date || null,
+  order_no: String(f.no || ''),
+  buyer: String(f.buyer || ''),
+  seller: String(f.seller || ''),
+  item: String(f.item || ''),
+  rate: Number(f.rate) || 0,
+  qty: Number(f.qty) || 0,
+  disp: Number(f.disp) || 0,
+  remarks: String(f.rem || ''),
+});
+
 export default function OrderDelivery() {
-  const [data, setData] = useState(() => {
-    try {
-      const s = localStorage.getItem(KEY);
-      if (s) return JSON.parse(s);
-    } catch (e) {}
-    return SEED;
-  });
+  const [data, setData] = useState([]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(data));
-    } catch (e) {}
-  }, [data]);
+    let active = true;
+    (async () => {
+      const { data: rows, error } = await supabase
+        .from('order_book')
+        .select('id, order_date, order_no, buyer, seller, item, rate, qty, disp, remarks')
+        .order('order_date', { ascending: false });
+      if (!active) return;
+      if (!error && Array.isArray(rows)) {
+        setData(rows.map(mapDbRow));
+      }
+    })();
+    return () => { active = false; };
+  }, []);
 
   const [tab, setTab] = useState('all'); // all | buy | sell | other | ledger
+  const [visibleCount, setVisibleCount] = useState(50);
   const [sort, setSort] = useState('date');
   const [dir, setDir] = useState(-1);
   const [q, setQ] = useState('');
@@ -200,7 +230,8 @@ export default function OrderDelivery() {
         if (fromDt && o.date < fromDt) return false;
         if (toDt && o.date > toDt) return false;
         if (query) {
-          const hay = [o.date, o.date.split('-').reverse().join('-'), o.no, o.buyer, o.seller, o.item, o.rate, o.qty, o.disp, bal(o), o.rem, side(o)]
+          const hay = [...Object.values(o), o.date ? o.date.split('-').reverse().join('-') : '', bal(o), side(o)]
+            .filter((v) => v !== null && v !== undefined)
             .join(' ')
             .toLowerCase();
           if (!query.split(/\s+/).every((w) => hay.includes(w))) return false;
@@ -230,10 +261,10 @@ export default function OrderDelivery() {
       .filter(([n, , arr]) => n !== 'Direct' || arr.length > 0)
       .map(([n, c, arr]) => [n, c, calc(arr)]);
 
-    const buyPend = filtered.filter((x) => side(x.o) === 'buy' && bal(x.o) > 0.001);
-    const sellPend = filtered.filter((x) => side(x.o) === 'sell' && bal(x.o) > 0.001);
-    const buyPendMt = buyPend.reduce((t, x) => t + bal(x.o), 0);
-    const sellPendMt = sellPend.reduce((t, x) => t + bal(x.o), 0);
+    const buyPend = filtered.filter((x) => /purcha?se\s*pending/i.test(String(x.o.rem || '')));
+    const sellPend = filtered.filter((x) => /sales?\s*pending/i.test(String(x.o.rem || '')));
+    const buyPendMt = buyPend.reduce((t, x) => t + (Number(x.o.qty) || 0), 0);
+    const sellPendMt = sellPend.reduce((t, x) => t + (Number(x.o.qty) || 0), 0);
 
     return [
       ...['Orders', 'Quantity (MT)', 'Dispatch (MT)', 'Balance (MT)'].map((label, i) => ({
@@ -242,12 +273,12 @@ export default function OrderDelivery() {
         parts: parts.map(([n, c, v]) => ({ name: n, cls: c, val: v[i] })),
       })),
       {
-        label: 'Buy Pending',
+        label: 'Buy Purchase',
         value: `${buyPend.length} Orders`,
         parts: [{ name: 'Pending Qty', cls: 'text-blue-600', val: `${num(buyPendMt)} MT` }],
       },
       {
-        label: 'Sell Pending',
+        label: 'Sales Purchase',
         value: `${sellPend.length} Orders`,
         parts: [{ name: 'Pending Qty', cls: 'text-emerald-600', val: `${num(sellPendMt)} MT` }],
       },
@@ -347,13 +378,39 @@ export default function OrderDelivery() {
     setEditModal({ open: true, idx, form: base });
   };
 
-  const saveForm = (e) => {
+  const saveForm = async (e) => {
     e.preventDefault();
     const f = { ...editModal.form, rate: +editModal.form.rate || 0, qty: +editModal.form.qty || 0, disp: +editModal.form.disp || 0 };
     if (editModal.idx === null) {
-      setData((prev) => [f, ...prev]);
+      const { data: inserted, error } = await supabase
+        .from('order_book')
+        .insert([toDbRow(f)])
+        .select('id, order_date, order_no, buyer, seller, item, rate, qty, disp, remarks')
+        .single();
+      if (error) {
+        setMsg(`Save failed: ${error.message}`);
+        return;
+      }
+      if (inserted) {
+        setData((prev) => [mapDbRow(inserted), ...prev]);
+      }
     } else {
-      setData((prev) => prev.map((item, i) => (i === editModal.idx ? f : item)));
+      const target = data[editModal.idx];
+      if (target?.id) {
+        const { data: updated, error } = await supabase
+          .from('order_book')
+          .update({ ...toDbRow(f), updated_at: new Date().toISOString() })
+          .eq('id', target.id)
+          .select('id, order_date, order_no, buyer, seller, item, rate, qty, disp, remarks')
+          .single();
+        if (error) {
+          setMsg(`Update failed: ${error.message}`);
+          return;
+        }
+        if (updated) {
+          setData((prev) => prev.map((item, i) => (i === editModal.idx ? mapDbRow(updated) : item)));
+        }
+      }
     }
     setEditModal({ open: false, idx: null, form: {} });
   };
@@ -363,7 +420,7 @@ export default function OrderDelivery() {
       {/* Header */}
       <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg sm:text-xl font-black text-slate-900">Jai Bhole Agency – Order Delivery</h1>
+          <h1 className="text-lg sm:text-xl font-black text-slate-900">Jai Bhole Agency – Order Book</h1>
           <p className="text-xs text-slate-500 font-medium">Order Book, Dispatch Tracking &amp; Party Ledger</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -419,7 +476,7 @@ export default function OrderDelivery() {
 
       {/* Filters */}
       <div className="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search party, order no, remarks..." className="lg:col-span-2 px-3 py-2 text-xs font-semibold border border-slate-200 rounded-lg" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search anything (date, type, order no, party, item, rate, qty, remarks)..." className="lg:col-span-2 px-3 py-2 text-xs font-semibold border border-slate-200 rounded-lg" />
         <select value={partyFlt} onChange={(e) => setPartyFlt(e.target.value)} className="px-3 py-2 text-xs font-semibold border border-slate-200 rounded-lg">
           <option value="">All Parties</option>
           {partyOptions.map((p) => <option key={p} value={p}>{p}</option>)}
@@ -505,10 +562,26 @@ export default function OrderDelivery() {
               </tbody>
             </table>
           </div>
+          {filtered.length > 0 && (
+            <div className="px-4 py-2 bg-slate-50 border-t border-slate-200/80 flex items-center justify-between text-[11px] font-semibold text-slate-500">
+              <span>Showing {Math.min(visibleCount, filtered.length)} of {filtered.length} orders</span>
+              {visibleCount < filtered.length && (
+                <span className="text-[#e7000b] font-bold">Scroll down to load next 50...</span>
+              )}
+            </div>
+          )}
         </div>
       ) : (
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-          <div className="overflow-x-auto max-h-[65vh]">
+          <div
+            className="overflow-x-auto max-h-[65vh]"
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              if (el.scrollTop + el.clientHeight >= el.scrollHeight - 120 && visibleCount < filtered.length) {
+                setVisibleCount((prev) => Math.min(prev + 50, filtered.length));
+              }
+            }}
+          >
             <table className="w-full text-left border-collapse text-xs whitespace-nowrap">
               <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600 font-black uppercase">
                 <tr>
@@ -527,7 +600,7 @@ export default function OrderDelivery() {
                 {filtered.length === 0 ? (
                   <tr><td colSpan={13} className="py-8 text-center text-slate-400">No records found</td></tr>
                 ) : (
-                  filtered.map(({ o, idx }) => (
+                  filtered.slice(0, visibleCount).map(({ o, idx }) => (
                     <tr key={idx} className="hover:bg-slate-50/70">
                       <td className="py-2.5 px-3"><input type="checkbox" checked={selectedIdx.has(idx)} onChange={(e) => { const n = new Set(selectedIdx); e.target.checked ? n.add(idx) : n.delete(idx); setSelectedIdx(n); }} /></td>
                       <td className="py-2.5 px-3">{o.date.split('-').reverse().join('-')}</td>
@@ -557,43 +630,117 @@ export default function OrderDelivery() {
               </tbody>
             </table>
           </div>
+          {filtered.length > 0 && (
+            <div className="px-4 py-2 bg-slate-50 border-t border-slate-200/80 flex items-center justify-between text-[11px] font-semibold text-slate-500">
+              <span>Showing {Math.min(visibleCount, filtered.length)} of {filtered.length} orders</span>
+              {visibleCount < filtered.length && (
+                <span className="text-[#e7000b] font-bold">Scroll down to load next 50...</span>
+              )}
+            </div>
+          )}
         </div>
       )}
 
       {/* View Modal */}
-      {viewIdx !== null && data[viewIdx] && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" onClick={() => setViewIdx(null)}>
-          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-            <div className="bg-[#e7000b] px-5 py-3.5 flex items-center justify-between text-white">
-              <h3 className="font-black text-sm">Order #{data[viewIdx].no}</h3>
-              <button type="button" onClick={() => setViewIdx(null)} className="cursor-pointer"><X size={16} /></button>
-            </div>
-            <div className="p-5 grid grid-cols-2 gap-2.5 text-xs">
-              {[
-                ['Date', data[viewIdx].date.split('-').reverse().join('-')],
-                ['Status', bal(data[viewIdx]) > 0.001 ? 'Pending' : 'Complete'],
-                ['Buyer', data[viewIdx].buyer],
-                ['Seller', data[viewIdx].seller],
-                ['Item', data[viewIdx].item],
-                ['Rate', `₹${num(data[viewIdx].rate)}`],
-                ['Quantity (MT)', num(data[viewIdx].qty)],
-                ['Dispatch (MT)', num(data[viewIdx].disp)],
-                ['Balance (MT)', num(bal(data[viewIdx]))],
-                ['Order Value', `₹${num(Math.round(data[viewIdx].rate * data[viewIdx].qty))}`],
-              ].map(([l, v]) => (
-                <div key={l} className="bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase block">{l}</span>
-                  <span className="font-bold text-slate-800">{v}</span>
+      {viewIdx !== null && data[viewIdx] && (() => {
+        const vo = data[viewIdx];
+        const vSide = side(vo);
+        const vBal = bal(vo);
+        const vVal = Math.round(vo.rate * vo.qty);
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setViewIdx(null)}>
+            <div className="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden border border-slate-200" onClick={(e) => e.stopPropagation()}>
+              {/* Header */}
+              <div className="bg-gradient-to-r from-[#c80009] to-[#e7000b] px-5 py-4 flex items-center justify-between text-white">
+                <div className="flex items-center gap-2.5">
+                  <div className="h-9 w-9 rounded-xl bg-white/15 flex items-center justify-center font-black text-sm">
+                    #{vo.no}
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-black text-base tracking-tight">Order #{vo.no}</h3>
+                      <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
+                        vSide === 'buy' ? 'bg-blue-500/90 text-white' : vSide === 'sell' ? 'bg-emerald-500/90 text-white' : 'bg-white/20 text-white'
+                      }`}>
+                        {vSide}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-white/80 font-medium">
+                      Order Date: {vo.date ? vo.date.split('-').reverse().join('-') : '—'}
+                    </p>
+                  </div>
                 </div>
-              ))}
-              <div className="col-span-2 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-                <span className="text-[10px] font-bold text-slate-400 uppercase block">Remarks</span>
-                <span className="font-bold text-slate-800">{data[viewIdx].rem || '—'}</span>
+                <button type="button" onClick={() => setViewIdx(null)} className="h-8 w-8 rounded-lg bg-white/15 hover:bg-white/25 flex items-center justify-center transition-colors cursor-pointer">
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4">
+                {/* Party Flow */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-0.5">Buyer</span>
+                    <span className="text-sm font-black text-slate-800">{vo.buyer || '—'}</span>
+                  </div>
+                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-0.5">Seller</span>
+                    <span className="text-sm font-black text-slate-800">{vo.seller || '—'}</span>
+                  </div>
+                </div>
+
+                {/* Item & Rate */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-0.5">Item</span>
+                    <span className="text-sm font-bold text-slate-800">{vo.item || '—'}</span>
+                  </div>
+                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-0.5">Rate (₹ / MT)</span>
+                    <span className="text-sm font-black text-slate-800">₹{num(vo.rate)}</span>
+                  </div>
+                </div>
+
+                {/* Metrics Strip */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div className="bg-blue-50/70 p-3 rounded-xl border border-blue-200/70">
+                    <span className="text-[10px] font-bold text-blue-600 uppercase tracking-wider block mb-0.5">Quantity</span>
+                    <span className="text-sm font-black text-slate-900">{num(vo.qty)} MT</span>
+                  </div>
+                  <div className="bg-emerald-50/70 p-3 rounded-xl border border-emerald-200/70">
+                    <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider block mb-0.5">Dispatch</span>
+                    <span className="text-sm font-black text-slate-900">{num(vo.disp)} MT</span>
+                  </div>
+                  <div className="bg-amber-50/70 p-3 rounded-xl border border-amber-200/70">
+                    <span className="text-[10px] font-bold text-amber-600 uppercase tracking-wider block mb-0.5">Balance</span>
+                    <span className="text-sm font-black text-amber-700">{num(vBal)} MT</span>
+                  </div>
+                  <div className="bg-indigo-50/70 p-3 rounded-xl border border-indigo-200/70">
+                    <span className="text-[10px] font-bold text-indigo-600 uppercase tracking-wider block mb-0.5">Order Value</span>
+                    <span className="text-sm font-black text-indigo-700">₹{num(vVal)}</span>
+                  </div>
+                </div>
+
+                {/* Remarks */}
+                <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-0.5">Remarks</span>
+                  <span className="text-xs font-semibold text-slate-700">{vo.rem || '—'}</span>
+                </div>
+
+                {/* Footer */}
+                <div className="flex justify-end pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setViewIdx(null)}
+                    className="px-4 py-2 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Delete Preview Modal */}
       {deletePreview.open && (
@@ -652,8 +799,12 @@ export default function OrderDelivery() {
               <button type="button" onClick={() => setDeletePreview({ open: false, indices: [] })} className="px-4 py-1.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">Cancel</button>
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   const delSet = new Set(deletePreview.indices);
+                  const ids = deletePreview.indices.map((i) => data[i]?.id).filter(Boolean);
+                  if (ids.length > 0) {
+                    await supabase.from('order_book').delete().in('id', ids);
+                  }
                   setData((prev) => prev.filter((_, i) => !delSet.has(i)));
                   setSelectedIdx(new Set());
                   setMsg(`${deletePreview.indices.length} order(s) deleted`);
@@ -718,9 +869,18 @@ export default function OrderDelivery() {
               <button type="button" onClick={() => setUploadPreview({ open: false, rows: [] })} className="px-4 py-1.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">Cancel</button>
               <button
                 type="button"
-                onClick={() => {
-                  setData((prev) => [...uploadPreview.rows, ...prev]);
-                  setMsg(`${uploadPreview.rows.length} order(s) imported`);
+                onClick={async () => {
+                  const payload = uploadPreview.rows.map(toDbRow);
+                  const { data: inserted, error } = await supabase
+                    .from('order_book')
+                    .insert(payload)
+                    .select('id, order_date, order_no, buyer, seller, item, rate, qty, disp, remarks');
+                  if (error) {
+                    setMsg(`Import failed: ${error.message}`);
+                  } else if (Array.isArray(inserted)) {
+                    setData((prev) => [...inserted.map(mapDbRow), ...prev]);
+                    setMsg(`${inserted.length} order(s) imported`);
+                  }
                   setUploadPreview({ open: false, rows: [] });
                 }}
                 className="px-4 py-1.5 rounded-lg bg-[#e7000b] text-white text-xs font-bold cursor-pointer"
