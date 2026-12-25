@@ -230,11 +230,28 @@ export default function OrderDelivery() {
       .filter(([n, , arr]) => n !== 'Direct' || arr.length > 0)
       .map(([n, c, arr]) => [n, c, calc(arr)]);
 
-    return ['Orders', 'Quantity (MT)', 'Dispatch (MT)', 'Balance (MT)', 'Avg Rate ₹', 'Value ₹'].map((label, i) => ({
-      label,
-      value: all[i],
-      parts: parts.map(([n, c, v]) => ({ name: n, cls: c, val: v[i] })),
-    }));
+    const buyPend = filtered.filter((x) => side(x.o) === 'buy' && bal(x.o) > 0.001);
+    const sellPend = filtered.filter((x) => side(x.o) === 'sell' && bal(x.o) > 0.001);
+    const buyPendMt = buyPend.reduce((t, x) => t + bal(x.o), 0);
+    const sellPendMt = sellPend.reduce((t, x) => t + bal(x.o), 0);
+
+    return [
+      ...['Orders', 'Quantity (MT)', 'Dispatch (MT)', 'Balance (MT)'].map((label, i) => ({
+        label,
+        value: all[i],
+        parts: parts.map(([n, c, v]) => ({ name: n, cls: c, val: v[i] })),
+      })),
+      {
+        label: 'Buy Pending',
+        value: `${buyPend.length} Orders`,
+        parts: [{ name: 'Pending Qty', cls: 'text-blue-600', val: `${num(buyPendMt)} MT` }],
+      },
+      {
+        label: 'Sell Pending',
+        value: `${sellPend.length} Orders`,
+        parts: [{ name: 'Pending Qty', cls: 'text-emerald-600', val: `${num(sellPendMt)} MT` }],
+      },
+    ];
   }, [filtered]);
 
   const handleExcelDownload = () => {
@@ -496,7 +513,7 @@ export default function OrderDelivery() {
               <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600 font-black uppercase">
                 <tr>
                   <th className="py-3 px-3"><input type="checkbox" checked={filtered.length > 0 && selectedIdx.size === filtered.length} onChange={(e) => setSelectedIdx(e.target.checked ? new Set(filtered.map((x) => x.idx)) : new Set())} /></th>
-                  {[['date', 'Date'], ['type', 'Type'], ['no', 'Order No'], ['party', tab === 'buy' ? 'Seller' : tab === 'sell' ? 'Buyer' : 'Buyer → Seller'], ['item', 'Item'], ['rate', 'Rate'], ['qty', 'Qty'], ['disp', 'Disp'], ['bal', 'Balance']].map(([k, l]) => (
+                  {[['date', 'Date'], ['type', 'Type'], ['no', 'Order No'], ['party', tab === 'buy' ? 'Buyer' : tab === 'sell' ? 'Seller' : 'Buyer → Seller'], ['item', 'Item'], ['rate', 'Rate'], ['qty', 'Qty'], ['disp', 'Disp'], ['bal', 'Balance']].map(([k, l]) => (
                     <th key={k} onClick={() => { setDir(sort === k ? -dir : 1); setSort(k); }} className="py-3 px-3 cursor-pointer hover:text-red-600">
                       {l} {sort === k ? (dir > 0 ? '▲' : '▼') : ''}
                     </th>

@@ -2059,7 +2059,7 @@ export default function TruckReports() {
       {/* ═══════════════════════════════════════════════════════════
           EXECUTIVE KPI SUMMARY METRICS CARDS
       ═══════════════════════════════════════════════════════════ */}
-      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
         
         {/* Card 1: Total Trips */}
         <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all flex items-center justify-between group">
@@ -2080,23 +2080,7 @@ export default function TruckReports() {
           </div>
         </div>
 
-        {/* Card 2: Total Advance */}
-        <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all flex items-center justify-between group">
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">
-              Total Advance
-            </span>
-            <div className="text-lg sm:text-xl font-black text-slate-800 tracking-tight">
-              ₹{totalAdvanceSum.toLocaleString('en-IN')}
-            </div>
-            <span className="text-[10px] text-slate-500 font-medium">Driver Advance</span>
-          </div>
-          <div className="h-10 w-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 shadow-2xs group-hover:bg-rose-600 group-hover:text-white transition-colors">
-            <IndianRupee size={20} />
-          </div>
-        </div>
-
-        {/* Card 5: Total Diesel */}
+        {/* Card 2: Total Diesel */}
         <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all flex items-center justify-between group">
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">
@@ -2112,19 +2096,131 @@ export default function TruckReports() {
           </div>
         </div>
 
-        {/* Card 6: Total Distance */}
+        {/* Card 3: Mines Exp */}
         <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all flex items-center justify-between group">
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">
-              Total Highway
+              Mines Exp
             </span>
-            <div className="text-lg sm:text-xl font-black text-emerald-600 tracking-tight">
-              {totalDistanceSum.toLocaleString('en-IN')} KM
+            <div className="text-lg sm:text-xl font-black text-slate-800 tracking-tight">
+              ₹{Math.round(tableSubtotals.minesExpSum).toLocaleString('en-IN')}
             </div>
-            <span className="text-[10px] text-emerald-600 font-medium">Highway Run</span>
+            <span className="text-[10px] text-slate-500 font-medium">Loading / Mines</span>
+          </div>
+          <div className="h-10 w-10 rounded-2xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 shadow-2xs group-hover:bg-slate-700 group-hover:text-white transition-colors">
+            <IndianRupee size={20} />
+          </div>
+        </div>
+
+        {/* Card 4: Bilty Exp */}
+        <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all flex items-center justify-between group">
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">
+              Bilty Exp
+            </span>
+            <div className="text-lg sm:text-xl font-black text-slate-800 tracking-tight">
+              ₹{Math.round(tableSubtotals.biltyExpSum).toLocaleString('en-IN')}
+            </div>
+            <span className="text-[10px] text-slate-500 font-medium">Bilty Charges</span>
+          </div>
+          <div className="h-10 w-10 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 shadow-2xs group-hover:bg-amber-600 group-hover:text-white transition-colors">
+            <IndianRupee size={20} />
+          </div>
+        </div>
+
+        {/* Card 5: Advance */}
+        <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all flex items-center justify-between group">
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">
+              Advance
+            </span>
+            <div className="text-lg sm:text-xl font-black text-orange-600 tracking-tight">
+              ₹{Math.round(tableSubtotals.advanceSum).toLocaleString('en-IN')}
+            </div>
+            <span className="text-[10px] text-slate-500 font-medium">Driver Advance</span>
+          </div>
+          <div className="h-10 w-10 rounded-2xl bg-orange-50 text-orange-600 flex items-center justify-center shrink-0 shadow-2xs group-hover:bg-orange-600 group-hover:text-white transition-colors">
+            <IndianRupee size={20} />
+          </div>
+        </div>
+
+        {/* Card 6: Fastag */}
+        <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all flex items-center justify-between group">
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">
+              Fastag
+            </span>
+            <div className="text-lg sm:text-xl font-black text-cyan-700 tracking-tight">
+              ₹{Math.round(tableSubtotals.fastagSum).toLocaleString('en-IN')}
+            </div>
+            <span className="text-[10px] text-cyan-600 font-medium">Toll Charges</span>
+          </div>
+          <div className="h-10 w-10 rounded-2xl bg-cyan-50 text-cyan-600 flex items-center justify-center shrink-0 shadow-2xs group-hover:bg-cyan-600 group-hover:text-white transition-colors">
+            <IndianRupee size={20} />
+          </div>
+        </div>
+
+        {/* Card 7: Shortage */}
+        <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all flex items-center justify-between group">
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">
+              Shortage
+            </span>
+            <div className="text-lg sm:text-xl font-black text-rose-600 tracking-tight">
+              ₹{Math.round(tableSubtotals.shortageSum).toLocaleString('en-IN')}
+            </div>
+            <span className="text-[10px] text-rose-500 font-medium">Weight Deduction</span>
+          </div>
+          <div className="h-10 w-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 shadow-2xs group-hover:bg-rose-600 group-hover:text-white transition-colors">
+            <IndianRupee size={20} />
+          </div>
+        </div>
+
+        {/* Card 8: Total Expenses */}
+        <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all flex items-center justify-between group">
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">
+              Total Expenses
+            </span>
+            <div className="text-lg sm:text-xl font-black text-red-600 tracking-tight">
+              ₹{Math.round(tableSubtotals.totalExpensesSum).toLocaleString('en-IN')}
+            </div>
+            <span className="text-[10px] text-red-500 font-medium">All Trip Expenses</span>
+          </div>
+          <div className="h-10 w-10 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center shrink-0 shadow-2xs group-hover:bg-red-600 group-hover:text-white transition-colors">
+            <IndianRupee size={20} />
+          </div>
+        </div>
+
+        {/* Card 9: Freight Amount */}
+        <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all flex items-center justify-between group">
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">
+              Freight Amount
+            </span>
+            <div className="text-lg sm:text-xl font-black text-emerald-700 tracking-tight">
+              ₹{Math.round(tableSubtotals.totalFreightSum).toLocaleString('en-IN')}
+            </div>
+            <span className="text-[10px] text-emerald-600 font-medium">Gross Freight</span>
           </div>
           <div className="h-10 w-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 shadow-2xs group-hover:bg-emerald-600 group-hover:text-white transition-colors">
-            <Route size={20} />
+            <IndianRupee size={20} />
+          </div>
+        </div>
+
+        {/* Card 10: Balance Freight */}
+        <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all flex items-center justify-between group">
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">
+              Balance Freight
+            </span>
+            <div className="text-lg sm:text-xl font-black text-indigo-700 tracking-tight">
+              ₹{Math.round(tableSubtotals.balanceFreightSum).toLocaleString('en-IN')}
+            </div>
+            <span className="text-[10px] text-indigo-600 font-medium">Net Receivable</span>
+          </div>
+          <div className="h-10 w-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 shadow-2xs group-hover:bg-indigo-600 group-hover:text-white transition-colors">
+            <IndianRupee size={20} />
           </div>
         </div>
 

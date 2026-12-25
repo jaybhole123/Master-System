@@ -466,7 +466,7 @@ export default function MonthlyTruckMaintenance() {
         manualRev = parseAmount(saved.manualRevenue);
       }
 
-      const totalExp = saved ? (otherExp + amc + rent + staff + driver + emi) : autoTripExpenses;
+      const totalExp = autoTripExpenses + otherExp + amc + rent + staff + driver + emi;
       const revenue = manualRev > 0 ? manualRev : autoFreight;
       const profitLoss = totalExp > 0 ? (revenue - totalExp) : 0;
       const isLoss = profitLoss < 0;
@@ -1232,10 +1232,27 @@ export default function MonthlyTruckMaintenance() {
 
               {/* Row 4: Monthly EMI */}
               <div className="space-y-1.5">
-                <div className="flex flex-wrap items-center justify-between gap-1">
-                  <label className="text-xs font-bold text-red-600 uppercase tracking-wider">
-                    Monthly EMI (Total ₹)
-                  </label>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <label className="text-xs font-bold text-red-600 uppercase tracking-wider">
+                      Monthly EMI (Total ₹)
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={parseAmount(formData.monthlyEmi) > 0}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setFormData((prev) => ({
+                            ...prev,
+                            monthlyEmi: checked ? DEFAULT_MONTHLY_EMI : '0'
+                          }));
+                        }}
+                        className="rounded accent-[#e7000b] cursor-pointer"
+                      />
+                      <span>{parseAmount(formData.monthlyEmi) > 0 ? 'Include' : 'Excluded (₹0)'}</span>
+                    </label>
+                  </div>
                   <span className="text-[11px] font-semibold text-slate-500 bg-red-50 border border-red-100 px-2 py-0.5 rounded-md">
                     Calculation: <span className="text-red-700 font-mono font-bold">(₹98,776 + ₹42,645) × 20 = ₹28,28,420</span>
                   </span>
